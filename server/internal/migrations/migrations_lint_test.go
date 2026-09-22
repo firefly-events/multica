@@ -16,10 +16,16 @@ func TestMigrationNumericPrefixesAreUnique(t *testing.T) {
 	// From 129 onward, keep the numeric sequence unique so release tooling and
 	// operators can identify one schema change unambiguously by its number.
 	const firstUniqueMigrationNumber = 129
+	// Pantheon fork migrations keep their original filenames: deployed
+	// databases record them by full stem in schema_migrations, so renumbering
+	// would re-apply them. They are exempt from the uniqueness rule.
+	forkMigrationStems := map[string]bool{
+		"535_agent_task_queue_heartbeat": true,
+	}
 	stemByNumber := make(map[int]string)
 	for _, file := range files {
 		stem, _, ok := splitMigrationFilename(filepath.Base(file))
-		if !ok {
+		if !ok || forkMigrationStems[stem] {
 			continue
 		}
 		prefix, _, ok := strings.Cut(stem, "_")
