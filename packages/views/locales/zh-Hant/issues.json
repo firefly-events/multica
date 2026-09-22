@@ -862,6 +862,7 @@
     "section": "執行日誌",
     "cancel_task_tooltip": "取消執行",
     "cancel_task_aria": "取消執行",
+    "heartbeat_stale_tooltip": "超過 30 秒未收到守護程式的更新 — 此執行可能已卡住",
     "retry_task_tooltip": "重試執行",
     "retry_task_aria": "重試執行",
     "retry_failed": "重試執行失敗",

@@ -879,6 +879,7 @@
     "section": "Registro de ejecución",
     "cancel_task_tooltip": "Cancelar ejecución",
     "cancel_task_aria": "Cancelar ejecución",
+    "heartbeat_stale_tooltip": "Sin noticias del daemon en más de 30 s: esta ejecución puede estar bloqueada",
     "retry_task_tooltip": "Reintentar ejecución",
     "retry_task_aria": "Reintentar ejecución",
     "retry_failed": "No se ha podido reintentar la ejecución",

@@ -963,6 +963,7 @@
     "section": "Журнал выполнения",
     "cancel_task_tooltip": "Отменить запуск",
     "cancel_task_aria": "Отменить запуск",
+    "heartbeat_stale_tooltip": "Демон не отвечает более 30 с — запуск, возможно, завис",
     "retry_task_tooltip": "Повторить запуск",
     "retry_task_aria": "Повторить запуск",
     "retry_failed": "Не удалось повторить запуск",

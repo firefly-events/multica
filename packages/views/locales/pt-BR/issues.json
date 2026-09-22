@@ -896,6 +896,7 @@
     "section": "Log de execução",
     "cancel_task_tooltip": "Cancelar execução",
     "cancel_task_aria": "Cancelar execução",
+    "heartbeat_stale_tooltip": "Sem atualização do daemon há mais de 30 s — esta execução pode estar travada",
     "retry_task_tooltip": "Repetir execução",
     "retry_task_aria": "Repetir execução",
     "retry_failed": "Falha ao repetir a execução",
