@@ -78,7 +78,7 @@ func TestAgentSecrets_CreateAndUpdateStoreOnlyCiphertext(t *testing.T) {
 	testHandler.CreateAgent(w, newRequest(http.MethodPost, "/api/agents", map[string]any{
 		"name":        "Sealed Settings Agent",
 		"runtime_id":  testRuntimeID,
-		"custom_env":  map[string]string{"API_KEY": envSecret},
+		"custom_env":  map[string]string{"SLACK_WEBHOOK_URL": envSecret},
 		"custom_args": []string{"--api-key=" + argSecret, "--verbose"},
 		"mcp_config":  map[string]any{"mcpServers": map[string]any{"x": map[string]any{"url": "https://mcp.example/" + mcpSecret}}},
 	}))
@@ -172,7 +172,7 @@ func TestAgentSecrets_EnvEndpointsSealAndReveal(t *testing.T) {
 	agentID := createHandlerTestAgent(t, "sealed-env-agent", nil)
 	const secret = "rotated-env-secret-0003"
 
-	body := map[string]any{"custom_env": map[string]string{"API_KEY": secret}}
+	body := map[string]any{"custom_env": map[string]string{"SLACK_WEBHOOK_URL": secret}}
 	w := httptest.NewRecorder()
 	testHandler.UpdateAgentEnv(w, withURLParam(newRequest(http.MethodPut, "/api/agents/"+agentID+"/env", body), "id", agentID))
 	if w.Code != http.StatusOK {
@@ -183,7 +183,7 @@ func TestAgentSecrets_EnvEndpointsSealAndReveal(t *testing.T) {
 		t.Fatalf("custom_env stored as %s (sealed=%v)", stored.env, stored.envSealed != nil)
 	}
 	assertNoPlaintext(t, "custom_env_sealed", stored.envSealed, secret)
-	assertJSONEqual(t, json.RawMessage(openStored(t, codec, agentsecret.FieldAgentCustomEnv, stored.envSealed)), `{"API_KEY":"`+secret+`"}`)
+	assertJSONEqual(t, json.RawMessage(openStored(t, codec, agentsecret.FieldAgentCustomEnv, stored.envSealed)), `{"SLACK_WEBHOOK_URL":"`+secret+`"}`)
 
 	w = httptest.NewRecorder()
 	testHandler.GetAgentEnv(w, withURLParam(newRequest(http.MethodGet, "/api/agents/"+agentID+"/env", nil), "id", agentID))
@@ -281,7 +281,7 @@ func TestAgentSecrets_BackfillThenClaim(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := testPool.Exec(ctx, `
-		UPDATE agent SET custom_env = '{"API_KEY":"env-secret-0004"}', custom_args = '["--token","arg-secret-0004"]'
+		UPDATE agent SET custom_env = '{"SLACK_WEBHOOK_URL":"env-secret-0004"}', custom_args = '["--token","arg-secret-0004"]'
 		WHERE id = $1`, agentID); err != nil {
 		t.Fatal(err)
 	}
@@ -321,7 +321,7 @@ func TestAgentSecrets_BackfillThenClaim(t *testing.T) {
 	if code != http.StatusOK || task == nil || task.Agent == nil {
 		t.Fatalf("claim: %d %s", code, raw)
 	}
-	if task.Agent.CustomEnv["API_KEY"] != "env-secret-0004" ||
+	if task.Agent.CustomEnv["SLACK_WEBHOOK_URL"] != "env-secret-0004" ||
 		!reflect.DeepEqual(task.Agent.CustomArgs, []string{"--token", "arg-secret-0004"}) {
 		t.Fatalf("claim env/args = %v / %q", task.Agent.CustomEnv, task.Agent.CustomArgs)
 	}
@@ -387,7 +387,7 @@ func TestAgentSecrets_ClaimFailsClosedOnWrongKey(t *testing.T) {
 	if err := testPool.QueryRow(ctx, `SELECT id FROM agent WHERE runtime_id = $1`, runtimeID).Scan(&agentID); err != nil {
 		t.Fatal(err)
 	}
-	sealed, err := codec.Seal(agentsecret.FieldAgentCustomEnv, util.MustParseUUID(testWorkspaceID), []byte(`{"API_KEY":"x"}`))
+	sealed, err := codec.Seal(agentsecret.FieldAgentCustomEnv, util.MustParseUUID(testWorkspaceID), []byte(`{"SLACK_WEBHOOK_URL":"x"}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -464,7 +464,7 @@ func TestAgentSecrets_RotationKeepsOldValuesUntilReencrypt(t *testing.T) {
 	if err := testPool.QueryRow(ctx, `SELECT id FROM agent WHERE runtime_id = $1`, runtimeID).Scan(&agentID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := testPool.Exec(ctx, `UPDATE agent SET custom_env = '{"API_KEY":"env-secret-0005"}' WHERE id = $1`, agentID); err != nil {
+	if _, err := testPool.Exec(ctx, `UPDATE agent SET custom_env = '{"SLACK_WEBHOOK_URL":"env-secret-0005"}' WHERE id = $1`, agentID); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
@@ -482,7 +482,7 @@ func TestAgentSecrets_RotationKeepsOldValuesUntilReencrypt(t *testing.T) {
 	// Key 2 is added: the stored value is not rewritten and still claims.
 	swapAgentSecretsForTest(t, both)
 	code, task, raw := claimTaskForTest(t, runtimeID)
-	if code != http.StatusOK || task == nil || task.Agent == nil || task.Agent.CustomEnv["API_KEY"] != "env-secret-0005" {
+	if code != http.StatusOK || task == nil || task.Agent == nil || task.Agent.CustomEnv["SLACK_WEBHOOK_URL"] != "env-secret-0005" {
 		t.Fatalf("claim after rotation: %d %s", code, raw)
 	}
 	if id, _ := agentsecret.KeyIDOf(readStoredAgentSecretColumns(t, agentID).envSealed); id != 1 {
@@ -548,7 +548,7 @@ func TestAgentSecrets_ClaimRequeuesWhenKeyNotLoadedYet(t *testing.T) {
 	if err := testPool.QueryRow(ctx, `SELECT id FROM agent WHERE runtime_id = $1`, runtimeID).Scan(&agentID); err != nil {
 		t.Fatal(err)
 	}
-	sealed, err := newer.Seal(agentsecret.FieldAgentCustomEnv, util.MustParseUUID(testWorkspaceID), []byte(`{"API_KEY":"env-secret-0006"}`))
+	sealed, err := newer.Seal(agentsecret.FieldAgentCustomEnv, util.MustParseUUID(testWorkspaceID), []byte(`{"SLACK_WEBHOOK_URL":"env-secret-0006"}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -571,7 +571,7 @@ func TestAgentSecrets_ClaimRequeuesWhenKeyNotLoadedYet(t *testing.T) {
 
 	swapAgentSecretsForTest(t, newer)
 	code, task, raw = claimTaskForTest(t, runtimeID)
-	if code != http.StatusOK || task == nil || task.Agent == nil || task.Agent.CustomEnv["API_KEY"] != "env-secret-0006" {
+	if code != http.StatusOK || task == nil || task.Agent == nil || task.Agent.CustomEnv["SLACK_WEBHOOK_URL"] != "env-secret-0006" {
 		t.Fatalf("claim once key 2 is loaded: %d %s", code, raw)
 	}
 }

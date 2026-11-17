@@ -3314,6 +3314,9 @@ func (h *Handler) buildClaimedTaskResponse(r *http.Request, task *db.AgentTaskQu
 	if err := errors.Join(envErr, argsErr, mcpErr); err != nil {
 		return resp, deliveredCommentIDs, issueSnapshot, agentSkillCount, builtinSkillCount, failSecretUnavailable(err)
 	}
+	// Drop keys the server's custom_env rule refuses (rows written straight to
+	// the database, before the rule, or no longer on a narrowed allow-list).
+	customEnv = h.filterCustomEnvForDaemon(uuidToString(agent.ID), customEnv)
 	// Fold in the workspace MCP servers this agent has been explicitly
 	// given (GH #6062). Only bound AND enabled servers are read, so a
 	// workspace library entry nobody added reaches nothing. Read on every

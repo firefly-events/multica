@@ -175,6 +175,9 @@ services:
       # REDIS_URL is set. Behind a reverse proxy, leaving it empty puts every
       # user in the proxy's single bucket.
       RATE_LIMIT_TRUSTED_PROXIES: ${RATE_LIMIT_TRUSTED_PROXIES:-}
+      # Allow-list of agent custom_env keys (names or PREFIX_*). Empty = only
+      # the fixed deny floor applies. See SELF_HOSTING_ADVANCED.md.
+      MULTICA_AGENT_ENV_ALLOWED_KEYS: ${MULTICA_AGENT_ENV_ALLOWED_KEYS:-}
       # Server-side LLM layer, backing internal helpers such as chat title
       # generation. Both the API key and the base URL empty = layer disabled,
       # and callers fall back silently rather than failing. MULTICA_LLM_MAX_RETRIES

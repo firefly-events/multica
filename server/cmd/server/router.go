@@ -20,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 
+	"github.com/multica-ai/multica/server/internal/agentconfig"
 	"github.com/multica-ai/multica/server/internal/agentsecret"
 	"github.com/multica-ai/multica/server/internal/analytics"
 	"github.com/multica-ai/multica/server/internal/attachmentpreview"
@@ -229,6 +230,18 @@ func parseTrustedProxies(raw string) []netip.Prefix {
 		out = append(out, p)
 	}
 	return out
+}
+
+// customEnvPolicyFromEnv reads MULTICA_AGENT_ENV_ALLOWED_KEYS. main refuses
+// to start on a bad value; a router built some other way (tests, tools) falls
+// back to refusing every key rather than to the floor alone.
+func customEnvPolicyFromEnv() agentconfig.CustomEnvPolicy {
+	policy, err := agentconfig.CustomEnvPolicyFromEnv()
+	if err != nil {
+		slog.Error("invalid "+agentconfig.CustomEnvAllowedKeysEnv+"; refusing every agent custom_env key", "error", err)
+		return agentconfig.DenyAllCustomEnvPolicy()
+	}
+	return policy
 }
 
 // normalizeServerVersion maps the unstamped "dev" default (main.go's
@@ -486,6 +499,7 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
 		PublicURL:                      strings.TrimRight(strings.TrimSpace(os.Getenv("MULTICA_PUBLIC_URL")), "/"),
 		AppURL:                         appURLFromEnv(),
 		TrustedProxies:                 parseTrustedProxies(os.Getenv("MULTICA_TRUSTED_PROXIES")),
+		CustomEnvPolicy:                customEnvPolicyFromEnv(),
 		CloudURL:                       strings.TrimSpace(os.Getenv("MULTICA_CLOUD_URL")),
 		CloudTimeout:                   35 * time.Second,
 		AttachmentDownloadMode:         os.Getenv("ATTACHMENT_DOWNLOAD_MODE"),

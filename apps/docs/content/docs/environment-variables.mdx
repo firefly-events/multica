@@ -194,6 +194,16 @@ Deployments behind a reverse proxy must list their real proxy ranges. Do not bla
 
 Without `REDIS_URL`, auth rate limits fall back to a bounded in-memory per-IP limiter (single-node, with IPv6 aggregated by `/64`), and invitation limits also run in process-local memory. With `REDIS_URL` configured, both become shared across replicas; if configured Redis is unavailable, auth routes and invitation creation both fail closed with a retryable `503` instead of allowing unthrottled requests.
 
+## Agent environment variables [#agent-environment-variables]
+
+The server checks every key of an agent's custom environment variables when they are saved and again before a run receives them. A fixed set of key classes is always refused; see [Create an agent](/agents-create#environment-variables-and-credentials).
+
+| Variable | Default | Description |
+|---|---|---|
+| `MULTICA_AGENT_ENV_ALLOWED_KEYS` | empty | Comma-separated key names, or prefixes ending in `*`, that agents may set, such as `SLACK_WEBHOOK_URL,PROBE_*`. Empty accepts any key outside the refused classes. |
+
+An entry the refused classes cover, such as `NODE_OPTIONS` or `GIT_*`, stops the server from starting. Narrowing the list also withholds the dropped keys from runs at once.
+
 ## External integrations [#external-integrations]
 
 | Integration | Variable | Description |
