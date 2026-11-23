@@ -997,6 +997,7 @@
       "queued_expired": "Délai d'attente dans la file expiré",
       "runtime_offline": "Daemon hors ligne",
       "runtime_reconnect_timeout": "Le démon ne s'est pas reconnecté à temps",
+      "egress_degraded": "Réseau indisponible sur l'hôte du runtime (nouvelle tentative)",
       "runtime_recovery": "Daemon redémarré",
       "runtime_access_revoked": "Accès au runtime révoqué",
       "timeout": "Délai d'exécution dépassé",

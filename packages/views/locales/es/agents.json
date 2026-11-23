@@ -972,6 +972,7 @@
       "queued_expired": "Caducó en cola",
       "runtime_offline": "Daemon desconectado",
       "runtime_reconnect_timeout": "El daemon no se reconectó a tiempo",
+      "egress_degraded": "Red no disponible en el host del runtime (reintentando)",
       "runtime_recovery": "El daemon se reinició",
       "runtime_access_revoked": "Acceso al runtime revocado",
       "timeout": "La ejecución agotó el tiempo",

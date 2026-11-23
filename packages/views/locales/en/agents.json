@@ -997,6 +997,7 @@
       "queued_expired": "Expired in queue",
       "runtime_offline": "Daemon offline",
       "runtime_reconnect_timeout": "Daemon did not reconnect in time",
+      "egress_degraded": "Network unavailable on the runtime host (retrying)",
       "runtime_recovery": "Daemon restarted",
       "runtime_access_revoked": "Runtime access revoked",
       "timeout": "Run timed out",

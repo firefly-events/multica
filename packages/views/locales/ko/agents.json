@@ -827,6 +827,7 @@
       "queued_expired": "대기열에서 만료됨",
       "runtime_offline": "데몬 오프라인",
       "runtime_reconnect_timeout": "데몬이 제시간에 다시 연결되지 않음",
+      "egress_degraded": "런타임 호스트의 네트워크를 사용할 수 없음(재시도 중)",
       "runtime_recovery": "데몬 재시작됨",
       "runtime_access_revoked": "런타임 접근이 취소됨",
       "timeout": "실행 시간 초과",

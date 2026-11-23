@@ -968,6 +968,7 @@
       "queued_expired": "排隊已過期",
       "runtime_offline": "守護程序離線",
       "runtime_reconnect_timeout": "守護程序未及時重新連線",
+      "egress_degraded": "執行環境主機網路無法使用（正在重試）",
       "runtime_recovery": "守護程序已重啟",
       "runtime_access_revoked": "執行時訪問已撤銷",
       "timeout": "執行超時",

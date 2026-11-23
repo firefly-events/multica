@@ -827,6 +827,7 @@
       "queued_expired": "キュー内で期限切れになりました",
       "runtime_offline": "デーモンがオフライン",
       "runtime_reconnect_timeout": "デーモンが時間内に再接続しませんでした",
+      "egress_degraded": "ランタイムホストのネットワークが利用できません（再試行中）",
       "runtime_recovery": "デーモンが再起動しました",
       "runtime_access_revoked": "ランタイムへのアクセスが取り消されました",
       "timeout": "実行がタイムアウトしました",

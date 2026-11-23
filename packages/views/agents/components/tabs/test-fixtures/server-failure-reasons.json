@@ -15,6 +15,7 @@
   "environment_prepare_failed",
   "local_directory_missing",
   "invalid_task_identity",
+  "egress_degraded",
   "runtime_access_denied",
   "agent_error.provider_auth_or_access",
   "agent_error.provider_quota_limit",

@@ -27,6 +27,7 @@ export const REASONS = new Set([
   "queued_expired",
   "runtime_offline",
   "runtime_reconnect_timeout",
+  "egress_degraded",
   "runtime_recovery",
   "timeout",
   "cleanup_unconfirmed",
