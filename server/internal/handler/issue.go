@@ -4563,6 +4563,16 @@ func (h *Handler) UpdateIssue(w http.ResponseWriter, r *http.Request) {
 	// A workflow handoff counts as a fresh assignment even when the step's
 	// handler already owns the issue: entering the step is the handler's cue
 	// to work on it, with the step's brief as the handoff note. (MUL-7420)
+	// The one narrow exception: when the issue leaves in_review or changes
+	// assignee, the previous assignee's still-queued (never-claimed) runs are
+	// cancelled, since they were planned for a state the issue has left
+	// (pantheon-v2#589). Running work is untouched. It runs before the enqueue
+	// below so this update's own run is not cancelled or coalesced away. A
+	// workflow handoff (MUL-7420) is left to its own stop_previous_assignee_runs
+	// choice instead.
+	if handoff == nil {
+		h.cancelStaleQueuedTasks(r.Context(), prevIssue, issue, assigneeChanged, statusChanged)
+	}
 	if handoff != nil && req.StopPreviousAssigneeRuns {
 		h.stopPreviousAssigneeRuns(r.Context(), prevIssue, issue, actorType, actorID)
 	}
@@ -5430,7 +5440,12 @@ func (h *Handler) BatchUpdateIssues(w http.ResponseWriter, r *http.Request) {
 			h.publish(protocol.EventIssueUpdated, workspaceID, actorType, actorID, batchPayload)
 
 			// Reassignment does not cancel existing tasks (#4963 / MUL-4113) —
-			// mirrors UpdateIssue. See that handler for the rationale.
+			// mirrors UpdateIssue. See that handler for the rationale, and for the
+			// narrow stale-queued-run exception applied here too (pantheon-v2#589),
+			// except for a workflow handoff, which follows stop_previous_assignee_runs.
+			if handoff == nil {
+				h.cancelStaleQueuedTasks(r.Context(), prevIssue, issue, assigneeChanged, statusChanged)
+			}
 			//
 			// Same single predicate as UpdateIssue — batch must not grow its own
 			// copy of the enqueue rule (the historical source of four-entry-point
