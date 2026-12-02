@@ -2113,6 +2113,26 @@ func (q *Queries) TouchAgentRuntimeLastSeen(ctx context.Context, id pgtype.UUID)
 	return result.RowsAffected(), nil
 }
 
+const touchAgentRuntimeLastSeenKeepStatus = `-- name: TouchAgentRuntimeLastSeenKeepStatus :execrows
+UPDATE agent_runtime
+SET last_seen_at = now()
+WHERE id = $1
+`
+
+// Bumps last_seen_at without touching status, for a heartbeat whose
+// token-guard probe reported the runtime's credential invalid. The daemon is
+// alive, but the runtime must stay offline so nothing dispatches to it.
+// Keeping last_seen_at fresh also stops the batch scheduler from mistaking
+// the row for a sweeper-demoted one and restoring it online. Zero affected
+// rows means the runtime was deleted.
+func (q *Queries) TouchAgentRuntimeLastSeenKeepStatus(ctx context.Context, id pgtype.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, touchAgentRuntimeLastSeenKeepStatus, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const touchAgentRuntimesLastSeenBatch = `-- name: TouchAgentRuntimesLastSeenBatch :many
 UPDATE agent_runtime
 SET last_seen_at = now()
