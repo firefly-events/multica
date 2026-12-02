@@ -332,8 +332,13 @@ func classifyAgentErrorText(lower string) Reason {
 	//    this bucket; gemini's landed in agent_error.unknown, off the retry
 	//    allowlist and invisible to the daemon's egress breaker. See
 	//    isEgressFailure for the exact witnesses.
+	//    Bun's fetch (OpenCode's runtime) words a failed TLS handshake and a
+	//    peer-dropped socket as fixed sentences behind EPROTO / ECONNRESET.
+	//    OpenCode does not retry EPROTO itself, so the session ends on that
+	//    bare text and, before PANT-1600, landed in agent_error.unknown. See
+	//    isBunFetchTransportFailure.
 	case isPiProviderNetworkError(lower), isCursorProviderNetworkError(lower),
-		isEgressFailure(lower),
+		isEgressFailure(lower), isBunFetchTransportFailure(lower),
 		containsAny(lower,
 			"stream disconnected",
 			opencodeStreamEndedPrefix,
@@ -707,6 +712,19 @@ func IsEgressFailure(rawError string) bool {
 	return isEgressFailure(strings.ToLower(rawError))
 }
 
+// bunFetchTransportWitnesses are the fixed sentences Bun's fetch attaches to a
+// TLS handshake failure (EPROTO) and to a socket the peer closed mid-request
+// (ECONNRESET). They are Bun's own wording, not a generic phrase a local tool
+// or test would print, so either one identifies a provider transport cut.
+var bunFetchTransportWitnesses = []string{
+	"the tls handshake failed. does the server speak tls on this port",
+	"the socket connection was closed unexpectedly",
+}
+
+func isBunFetchTransportFailure(lower string) bool {
+	return containsAny(lower, bunFetchTransportWitnesses...)
+}
+
 func isPiProviderNetworkError(lower string) bool {
 	for _, message := range []string{"connection error.", "request timed out."} {
 		if lower == message ||
@@ -884,6 +902,12 @@ func NormalizeDaemonReason(reason, rawError string) Reason {
 	// catchall (or process_failure, from the CLI's exit-status wrapper), so a
 	// dead-DNS window terminated every gemini task on its first attempt.
 	if legacyEgressReasons[reason] && isEgressFailure(lowerError) {
+		return ReasonAgentProviderNetwork
+	}
+	// PANT-1600: same gap for Bun's EPROTO / ECONNRESET wording. Classify must
+	// agree, so co-occurring provider evidence keeps the more specific reason.
+	if legacyEgressReasons[reason] && isBunFetchTransportFailure(lowerError) &&
+		Classify(rawError) == ReasonAgentProviderNetwork {
 		return ReasonAgentProviderNetwork
 	}
 	// #7112: same mixed-version gap. A daemon predating the OpenClaw CLI
