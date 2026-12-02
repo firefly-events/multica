@@ -1,7 +1,8 @@
 {
   "page": {
     "title": "审批",
-    "tagline": "查看并处理待审批请求。"
+    "tagline": "查看并处理待审批请求。",
+    "pending_count": "{{n}} 条待审批"
   },
   "tabs": {
     "pending": "待审批",
@@ -49,5 +50,13 @@
   },
   "badge": {
     "pending": "待处理"
+  },
+  "relative_time": {
+    "just_now": "刚刚",
+    "minutes_ago": "{{n}} 分钟前",
+    "hours_ago": "{{n}} 小时前"
+  },
+  "votes": {
+    "hard_veto": "一票否决"
   }
 }

@@ -1,7 +1,8 @@
 {
   "page": {
     "title": "Aprobaciones",
-    "tagline": "Revisa y gestiona las solicitudes de aprobación pendientes."
+    "tagline": "Revisa y gestiona las solicitudes de aprobación pendientes.",
+    "pending_count": "{{n}} pendientes"
   },
   "tabs": {
     "pending": "Pendientes",
@@ -49,5 +50,13 @@
   },
   "badge": {
     "pending": "Pendiente"
+  },
+  "relative_time": {
+    "just_now": "justo ahora",
+    "minutes_ago": "hace {{n}} min",
+    "hours_ago": "hace {{n}} h"
+  },
+  "votes": {
+    "hard_veto": "veto absoluto"
   }
 }
