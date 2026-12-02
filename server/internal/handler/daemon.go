@@ -805,9 +805,20 @@ func (h *Handler) DaemonRegister(w http.ResponseWriter, r *http.Request) {
 		} else if runtime.Version != "" {
 			deviceInfo = runtime.Version
 		}
+		// Whitelist rather than "anything but offline is online": an
+		// unrecognized status (a typo, or a daemon build sending a status
+		// value this server doesn't know about yet) used to be silently
+		// erased back to "online" here, which would resurrect a runtime the
+		// daemon deliberately marked otherwise. Log instead of silently
+		// discarding it (DOS-1037).
 		status := "online"
-		if runtime.Status == "offline" {
+		switch runtime.Status {
+		case "offline":
 			status = "offline"
+		case "", "online":
+			status = "online"
+		default:
+			slog.Warn("daemon register: unrecognized runtime status, defaulting to online", "status", runtime.Status, "provider", provider)
 		}
 		// Persist what this daemon advertised, so surfaces that cannot see the
 		// live request — the resource-save gate and the UI — decide from the
@@ -1472,6 +1483,38 @@ func (h *Handler) DaemonDeregister(w http.ResponseWriter, r *http.Request) {
 
 type DaemonHeartbeatRequest = protocol.DaemonHeartbeatRequestPayload
 
+// applyTokenProbeStatus flips rt's status based on the daemon-reported
+// token-guard verdict, reusing the existing online/offline gate that
+// service.AgentReadiness already enforces everywhere — no new dispatch
+// mechanism, just another writer of the same column (DOS-1037).
+//
+// tokenStatus == "" (probing disabled, or the verdict was ambiguous/a setup
+// error) is a deliberate no-op: an inconclusive probe must never manufacture
+// a false "offline" for a runtime that was otherwise healthy. Only a
+// confirmed "online"/"offline" verdict that actually differs from the
+// current DB status triggers a write.
+func (h *Handler) applyTokenProbeStatus(ctx context.Context, rt db.AgentRuntime, tokenStatus string) db.AgentRuntime {
+	if tokenStatus == "" || tokenStatus == rt.Status {
+		return rt
+	}
+	switch tokenStatus {
+	case "offline":
+		if err := h.Queries.SetAgentRuntimeOffline(ctx, rt.ID); err != nil {
+			slog.Warn("token probe: failed to mark runtime offline", "runtime_id", uuidToString(rt.ID), "error", err)
+			return rt
+		}
+		rt.Status = "offline"
+	case "online":
+		updated, err := h.Queries.MarkAgentRuntimeOnline(ctx, rt.ID)
+		if err != nil {
+			slog.Warn("token probe: failed to mark runtime online", "runtime_id", uuidToString(rt.ID), "error", err)
+			return rt
+		}
+		rt = updated
+	}
+	return rt
+}
+
 // heartbeatHasPendingTimeout bounds the cheap HasPending probe on the
 // heartbeat hot path. Probes are read-only (ZCARD in Redis) so a timeout is
 // ack-safe: the worst case is "we didn't find out if anything was queued this
@@ -1606,6 +1649,8 @@ func (h *Handler) DaemonHeartbeat(w http.ResponseWriter, r *http.Request) {
 	}
 	authMs = time.Since(start).Milliseconds()
 
+	rt = h.applyTokenProbeStatus(r.Context(), rt, req.TokenStatus)
+
 	updateStart := time.Now()
 	if err := h.recordHeartbeat(r.Context(), rt); err != nil {
 		updateMs = time.Since(updateStart).Milliseconds()
@@ -1615,7 +1660,7 @@ func (h *Handler) DaemonHeartbeat(w http.ResponseWriter, r *http.Request) {
 	}
 	updateMs = time.Since(updateStart).Milliseconds()
 
-	ack, m, err := h.processHeartbeat(r.Context(), runtimeID, req)
+	ack, m, err := h.processHeartbeat(r.Context(), uuidToString(rt.ID), req)
 	probeModelMs = m.ProbeModelMs
 	popModelMs = m.PopModelMs
 	probeSkillsMs = m.ProbeSkillsMs
@@ -1659,6 +1704,13 @@ func (h *Handler) DaemonHeartbeat(w http.ResponseWriter, r *http.Request) {
 // captured each runtime's liveness state in a connection lease, so the hot
 // path never reads agent_runtime. HTTP heartbeat remains the stateless lookup
 // fallback for a daemon that stops receiving WebSocket acknowledgements.
+//
+// req.TokenStatus (DOS-1037) is the one deliberate exception to "never reads
+// agent_runtime": when the daemon's token-guard probe reports a verdict
+// (non-empty), the runtime row IS fetched and applyTokenProbeStatus persists
+// it, exactly like the HTTP path. Every other beat -- the overwhelming
+// majority, since a cached/inconclusive/disabled probe reports "" -- takes
+// upstream's lease-only path with no DB read at all.
 func (h *Handler) HandleDaemonWSHeartbeat(ctx context.Context, identity daemonws.ClientIdentity, runtimeID string, req protocol.DaemonHeartbeatRequestPayload) (*protocol.DaemonHeartbeatAckPayload, error) {
 	lease := identity.RuntimeLeases[runtimeID]
 	if lease == nil {
@@ -1686,6 +1738,17 @@ func (h *Handler) HandleDaemonWSHeartbeat(ctx context.Context, identity daemonws
 			return runtimeGoneHeartbeatAck(runtimeID), nil
 		}
 		lease.MarkMembershipVerified(now)
+	}
+	if tokenStatus := req.TokenStatus; tokenStatus != "" {
+		if runtimeUUID, err := util.ParseUUID(runtimeID); err == nil {
+			if rt, lookupErr := h.getAgentRuntime(ctx, obsmetrics.RuntimeLookupSourceHeartbeatWS, runtimeUUID); lookupErr == nil {
+				h.applyTokenProbeStatus(ctx, rt, tokenStatus)
+			} else if !isNotFound(lookupErr) {
+				slog.Warn("token probe: runtime lookup failed", "runtime_id", runtimeID, "error", lookupErr)
+			}
+		} else {
+			slog.Warn("token probe: invalid runtime_id", "runtime_id", runtimeID, "error", err)
+		}
 	}
 	if err := h.recordHeartbeatLease(ctx, runtimeID, lease); err != nil {
 		if isNotFound(err) {

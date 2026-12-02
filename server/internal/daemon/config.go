@@ -35,6 +35,12 @@ const (
 	// hard ceiling for cost/resource control can set MULTICA_AGENT_TIMEOUT.
 	DefaultAgentTimeout                   = 0
 	DefaultCodexSemanticInactivityTimeout = 10 * time.Minute
+	// DefaultTokenProbeInterval bounds how often the daemon re-runs the
+	// token-guard probe (DOS-1036) per provider. Every heartbeat re-running a
+	// full CLI invocation would be wasteful; this caches the verdict for a
+	// few heartbeat cycles so a token recovers automatically without manual
+	// intervention while staying cheap on the hot path.
+	DefaultTokenProbeInterval             = 5 * time.Minute
 	DefaultCodexHandshakeTimeout          = 30 * time.Second
 	DefaultCodexTurnInterruptTimeout      = 2 * time.Second
 	DefaultCodexThreadHandshakeTimeout    = 60 * time.Second
@@ -158,6 +164,14 @@ type Config struct {
 	DroidArgs                   []string
 	AmpArgs                     []string
 	QwenpawArgs                 []string
+
+	// TokenProbeScript is the path to the headless token-validation probe
+	// (bin/token-guard, DOS-1036). Empty (the default) disables probing
+	// entirely — dispatch eligibility behaves exactly as before this feature
+	// (DOS-1037 AC7). Set via MULTICA_TOKEN_PROBE_SCRIPT.
+	TokenProbeScript string
+	// TokenProbeInterval bounds how often a provider's token is re-probed.
+	TokenProbeInterval time.Duration
 
 	// ProfileCommandOverrides maps a custom runtime profile_id -> the absolute
 	// executable path to use for that profile on THIS machine (MUL-3284).
@@ -644,6 +658,14 @@ func LoadConfig(overrides Overrides) (Config, error) {
 		autoReloadEnabled = false
 	}
 
+	// Token probe: disabled by default (empty script path = no-op). Operators
+	// wire it up by pointing MULTICA_TOKEN_PROBE_SCRIPT at bin/token-guard.
+	tokenProbeScript := strings.TrimSpace(os.Getenv("MULTICA_TOKEN_PROBE_SCRIPT"))
+	tokenProbeInterval, err := durationFromEnv("MULTICA_TOKEN_PROBE_INTERVAL", DefaultTokenProbeInterval)
+	if err != nil {
+		return Config{}, err
+	}
+
 	return Config{
 		ServerBaseURL:                   serverBaseURL,
 		DaemonID:                        daemonID,
@@ -690,6 +712,8 @@ func LoadConfig(overrides Overrides) (Config, error) {
 		DroidArgs:                       droidArgs,
 		AmpArgs:                         ampArgs,
 		QwenpawArgs:                     qwenpawArgs,
+		TokenProbeScript:                tokenProbeScript,
+		TokenProbeInterval:              tokenProbeInterval,
 		ProfileCommandOverrides:         profileCommandOverrides,
 	}, nil
 }

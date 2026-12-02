@@ -535,6 +535,8 @@ type Daemon struct {
 	versionsMu    sync.RWMutex      // guards agentVersions
 	agentVersions map[string]string // provider -> detected CLI version (set during registration)
 
+	tokenProbeMu    sync.Mutex
+	tokenProbeCache map[string]tokenProbeCacheEntry // provider -> most recent token-guard verdict
 	// registerSerial holds one mutex per workspace (workspace_id ->
 	// *sync.Mutex), serializing the "send Register, record what it carried"
 	// critical section (workspaceRegisterLock). Entries are never deleted — a
@@ -2869,8 +2871,9 @@ func (d *Daemon) probeMuseAppReceptionist(ctx context.Context) (string, string, 
 // a transient probe failure is not evidence that a runtime should be demoted.
 func (d *Daemon) detectBuiltinRuntimes(ctx context.Context) ([]map[string]string, map[string]runtimeVerdict, map[string]string) {
 	type detected struct {
-		name    string
-		version string
+		name        string
+		version     string
+		tokenStatus string
 	}
 	// Snapshot before any probe runs: everything sampled below is at least as
 	// new as every verdict recorded up to this point, which is exactly the
@@ -2905,8 +2908,16 @@ func (d *Daemon) detectBuiltinRuntimes(ctx context.Context) ([]map[string]string
 				return nil
 			}
 			d.clearCondemned(name)
+			// Probed on the SAME per-provider goroutine as the version check,
+			// bounded by the SAME runtimeVersionProbeConcurrency limit — a
+			// cold-cache token probe (up to tokenProbeExecTimeout) for one
+			// provider must not serialize behind another's (DOS-1037 review
+			// follow-up, see currentTokenStatus doc and DOS-1256). Computing
+			// it later in the sequential results-building loop below would
+			// silently reintroduce exactly that serialization.
+			tokenStatus := d.currentTokenStatus(ctx, name)
 			mu.Lock()
-			results = append(results, detected{name: name, version: version})
+			results = append(results, detected{name: name, version: version, tokenStatus: tokenStatus})
 			mu.Unlock()
 			return nil
 		})
@@ -2943,11 +2954,20 @@ func (d *Daemon) detectBuiltinRuntimes(ctx context.Context) ([]map[string]string
 		if d.cfg.DeviceName != "" {
 			displayName = fmt.Sprintf("%s (%s)", displayName, d.cfg.DeviceName)
 		}
+		// Default optimistic ("online") when the probe is disabled or its
+		// verdict is inconclusive — see currentTokenStatus doc (DOS-1037).
+		// Registration has no prior status to fall back to, so an inconclusive
+		// probe here starts the runtime online rather than leaving it in limbo.
+		// Already probed concurrently above, alongside the version check.
+		status := r.tokenStatus
+		if status == "" {
+			status = "online"
+		}
 		runtimes = append(runtimes, map[string]string{
 			"name":    displayName,
 			"type":    r.name,
 			"version": r.version,
-			"status":  "online",
+			"status":  status,
 		})
 	}
 	return runtimes, demotable, unavailable
@@ -4723,7 +4743,11 @@ func (d *Daemon) runHeartbeatTick(ctx context.Context, rid string) bool {
 		return false
 	}
 	d.logger.Debug("heartbeat: HTTP tick", "runtime_id", rid)
-	resp, err := d.client.SendHeartbeat(ctx, rid)
+	tokenStatus := ""
+	if rt := d.findRuntime(rid); rt != nil {
+		tokenStatus = d.currentTokenStatus(ctx, rt.Provider)
+	}
+	resp, err := d.client.SendHeartbeat(ctx, rid, tokenStatus)
 	if err != nil {
 		if ctx.Err() == nil {
 			if isRuntimeNotFoundError(err) {
@@ -4876,7 +4900,10 @@ func (d *Daemon) handlePendingWorkHint(runtimeID, kind string) {
 		return
 	}
 	hbCtx, cancel := context.WithTimeout(ctx, pendingWorkHeartbeatTimeout)
-	resp, err := d.client.SendHeartbeat(hbCtx, runtimeID)
+	// "" leaves the server-side token status untouched -- this is a
+	// lightweight, purpose-specific heartbeat (a pending-work hint), not the
+	// main periodic beat that carries a fresh token-probe verdict.
+	resp, err := d.client.SendHeartbeat(hbCtx, runtimeID, "")
 	cancel()
 	if err != nil {
 		if isRuntimeNotFoundError(err) {

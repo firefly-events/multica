@@ -519,6 +519,11 @@ type DaemonHeartbeatRequestPayload struct {
 	// SupportsQueuedUpdate: the daemon can hold a deferrable update while
 	// busy and install it once idle (see DaemonHeartbeatPendingUpdate).
 	SupportsQueuedUpdate bool `json:"supports_queued_update,omitempty"`
+	// TokenStatus is the daemon's most recent token-guard verdict (DOS-1036)
+	// for this runtime's provider: "online", "offline", or omitted when
+	// probing is disabled or the verdict was inconclusive (ambiguous/setup
+	// error) — omitted means "leave the server-side status unchanged".
+	TokenStatus string `json:"token_status,omitempty"`
 }
 
 // DaemonHeartbeatAckPayload is the server's reply to DaemonHeartbeatRequestPayload.
