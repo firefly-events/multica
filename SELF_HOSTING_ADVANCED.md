@@ -437,6 +437,16 @@ The custom_env rule limits what one key can do. Who may write the keys is decide
 
    Then confirm from a runtime container that `postgres:5432` no longer resolves or connects.
 
+#### What the server enforces per runtime
+
+With one user per runtime, the server keeps each runtime's user to its own runtimes and agents:
+
+- **Daemon routes act only for the caller's own runtimes** (upstream MUL-8154). A user credential (PAT or session JWT) on `/api/daemon/*` acts only for runtimes that same user owns: claim (single, batch and WebSocket), heartbeat, deregister, the WebSocket runtime set, the runtime result routes and every task route. Any other runtime or its tasks answer `404`. A runtime with no owner is reachable only by a daemon token for its own daemon. A daemon token (`mdt_`) is bound to its daemon id and to the runtime's owner. Without this, member A's PAT could claim member B's queued tasks: the claim hands over B's prompt and allow-listed `custom_env`, and mints a task token bound to B.
+- **A daemon_id cannot be taken over.** Registering with a `daemon_id` whose runtimes another user owns (or that has ownerless rows) returns `403`, and the owner stays the same. `legacy_daemon_ids` fold in only runtimes the caller already owns. The owner of a runtime re-registering its own `daemon_id` (a reconnect) works as before.
+- **A task token never manages an agent** (this fork). A request made with an agent's `mat_` task token can't update (`instructions`, `runtime_id`, model, ...), archive, restore, relabel or reassign skills on any agent, its own included. It gets `403`. Upstream already refuses `custom_args`, `mcp_config`, `custom_env` and MCP library assignments from agent runs. People keep their powers: in the UI or CLI, an agent's owner can still edit it, and a workspace owner or admin can still edit any agent.
+
+**Until each runtime has its own user, this separates nothing.** If two runtimes register with the same PAT, both are owned by that one user. Every owner check then passes for both runtimes, and a task token from either can still be used on the other's agents through the same user. The protection takes effect only after the split in steps 1 and 2: give each runtime its own member user and PAT, move each runtime's agents to its user, and re-register each daemon with its own PAT. Do this in one drained window, because a private runtime runs only agents its owner owns. Re-registering a `daemon_id` under a different user is now refused. So when you split a runtime that was registered by the shared user, give it a new `daemon_id` (delete `~/.multica/daemon.id` in that runtime before it starts with the new PAT), or have a workspace owner or admin delete the old runtime row first, and then move its agents to the new runtime.
+
 ### WeCom frame tracing
 
 | Variable | Default | Description |

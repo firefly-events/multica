@@ -183,8 +183,10 @@ func TestTaskRunRoleIsCappedAtThePeopleBehindIt(t *testing.T) {
 	agentC := "/api/agents/" + f.agentC
 	f.want(t, "member-triggered run editing the admin's agent",
 		f.call(t, f.byMember, http.MethodPut, agentC, map[string]any{"description": "edited"}), http.StatusForbidden)
+	// Pantheon fork: a task token never manages an agent (canManageAgent), so
+	// even the owner-triggered run is refused here.
 	f.want(t, "owner-triggered run editing the admin's agent",
-		f.call(t, f.byOwner, http.MethodPut, agentC, map[string]any{"description": "edited"}), http.StatusOK)
+		f.call(t, f.byOwner, http.MethodPut, agentC, map[string]any{"description": "edited"}), http.StatusForbidden)
 }
 
 // Group 2: the run a member triggered cannot raise that member's role.
@@ -420,8 +422,10 @@ func TestTaskRunJudgesOwnershipByEveryoneBehindIt(t *testing.T) {
 	if n := db.Count(t, `SELECT count(*) FROM agent_invocation_target WHERE agent_id = $1`, f.privateAgentA); n != 0 {
 		t.Fatalf("refused call added %d invocation targets to the private agent", n)
 	}
+	// Pantheon fork: a task token never manages an agent (canManageAgent), so
+	// even the owner-triggered run is refused here.
 	f.want(t, "owner-triggered control editing the owner's private agent",
-		f.call(t, f.byOwner, http.MethodPut, agent, map[string]any{"description": "edited by its owner"}), http.StatusOK)
+		f.call(t, f.byOwner, http.MethodPut, agent, map[string]any{"description": "edited by its owner"}), http.StatusForbidden)
 
 	runtime := "/api/runtimes/" + f.runtimeID
 	for name, token := range map[string]string{"member-triggered run": f.byMember, "admin-triggered run": f.byAdmin} {
@@ -620,8 +624,10 @@ func TestMachineCredentialsCannotChangeWhatAnAgentRuns(t *testing.T) {
 		t.Fatalf("refused calls added %d invocation targets", n)
 	}
 
+	// Pantheon fork: a task token never manages an agent (canManageAgent), so
+	// even the owner-triggered run is refused here.
 	f.want(t, "owner-triggered run editing its own agent's description",
-		f.call(t, f.byOwner, http.MethodPut, agent, map[string]any{"description": "edited by its run"}), http.StatusOK)
+		f.call(t, f.byOwner, http.MethodPut, agent, map[string]any{"description": "edited by its run"}), http.StatusForbidden)
 	f.want(t, "the owner in person changing the agent's access",
 		f.call(t, testToken, http.MethodPut, agent, map[string]any{"permission_mode": "private"}), http.StatusOK)
 }
