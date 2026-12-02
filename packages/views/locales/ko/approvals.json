@@ -1,7 +1,8 @@
 {
   "page": {
     "title": "승인",
-    "tagline": "대기 중인 승인 요청을 검토하고 처리하세요."
+    "tagline": "대기 중인 승인 요청을 검토하고 처리하세요.",
+    "pending_count": "대기 중 {{n}}건"
   },
   "tabs": {
     "pending": "대기 중",
@@ -49,5 +50,13 @@
   },
   "badge": {
     "pending": "대기 중"
+  },
+  "relative_time": {
+    "just_now": "방금",
+    "minutes_ago": "{{n}}분 전",
+    "hours_ago": "{{n}}시간 전"
+  },
+  "votes": {
+    "hard_veto": "절대 거부"
   }
 }

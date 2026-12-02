@@ -1,7 +1,8 @@
 {
   "page": {
     "title": "審批",
-    "tagline": "查看並處理待審批請求。"
+    "tagline": "查看並處理待審批請求。",
+    "pending_count": "{{n}} 條待審批"
   },
   "tabs": {
     "pending": "待審批",
@@ -49,5 +50,13 @@
   },
   "badge": {
     "pending": "待處理"
+  },
+  "relative_time": {
+    "just_now": "剛剛",
+    "minutes_ago": "{{n}} 分鐘前",
+    "hours_ago": "{{n}} 小時前"
+  },
+  "votes": {
+    "hard_veto": "一票否決"
   }
 }
