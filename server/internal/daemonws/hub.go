@@ -132,6 +132,21 @@ func (l *RuntimeLease) MarkDBWriteScheduled(at time.Time) {
 	l.mu.Unlock()
 }
 
+// MarkHeldOffline records a synchronous last_seen_at write that deliberately
+// left the runtime offline (failed token probe). The lease must say offline
+// too, so the next beat without that verdict takes the same offline -> online
+// path as the stateless HTTP heartbeat instead of trusting a stale "online".
+func (l *RuntimeLease) MarkHeldOffline(at time.Time) {
+	if l == nil {
+		return
+	}
+	l.mu.Lock()
+	l.status = "offline"
+	l.lastSeenAt = at
+	l.lastSeenAtValid = true
+	l.mu.Unlock()
+}
+
 // AuthorizedWorkspaceIDs returns the connection's workspace scope in stable
 // order, preferring the multi-workspace field and falling back to WorkspaceID
 // for older tests/callers.

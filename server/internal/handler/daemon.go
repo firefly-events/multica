@@ -1652,7 +1652,13 @@ func (h *Handler) DaemonHeartbeat(w http.ResponseWriter, r *http.Request) {
 	rt = h.applyTokenProbeStatus(r.Context(), rt, req.TokenStatus)
 
 	updateStart := time.Now()
-	if err := h.recordHeartbeat(r.Context(), rt); err != nil {
+	var recordErr error
+	if req.TokenStatus == "offline" {
+		recordErr = h.recordTokenProbeOfflineHeartbeat(r.Context(), rt.ID, nil)
+	} else {
+		recordErr = h.recordHeartbeat(r.Context(), rt)
+	}
+	if err := recordErr; err != nil {
 		updateMs = time.Since(updateStart).Milliseconds()
 		outcome = "error_update"
 		writeError(w, http.StatusInternalServerError, "heartbeat failed")
@@ -1750,7 +1756,17 @@ func (h *Handler) HandleDaemonWSHeartbeat(ctx context.Context, identity daemonws
 			slog.Warn("token probe: invalid runtime_id", "runtime_id", runtimeID, "error", err)
 		}
 	}
-	if err := h.recordHeartbeatLease(ctx, runtimeID, lease); err != nil {
+	var recordErr error
+	if req.TokenStatus == "offline" {
+		runtimeUUID, err := util.ParseUUID(runtimeID)
+		if err != nil {
+			return nil, fmt.Errorf("invalid runtime_id: %w", err)
+		}
+		recordErr = h.recordTokenProbeOfflineHeartbeat(ctx, runtimeUUID, lease)
+	} else {
+		recordErr = h.recordHeartbeatLease(ctx, runtimeID, lease)
+	}
+	if err := recordErr; err != nil {
 		if isNotFound(err) {
 			if h.DaemonRuntimeGone != nil {
 				h.NotifyRuntimeGone(runtimeID)
@@ -1843,6 +1859,27 @@ func (h *Handler) recordHeartbeatLease(ctx context.Context, runtimeID string, le
 		LastSeenAtValid: state.LastSeenAtValid,
 		WorkspaceID:     wsUUID,
 	}, lease.MarkDBWriteScheduled)
+}
+
+// recordTokenProbeOfflineHeartbeat records a beat whose token-guard probe
+// reported the runtime's credential invalid. applyTokenProbeStatus has
+// already marked the runtime offline; the regular liveness path would treat
+// that offline row as a sleeping daemon coming back and flip it online again
+// in the same beat, so this path only bumps last_seen_at. The runtime stays
+// offline (and out of dispatch) until a later beat's probe reports online.
+//
+// lease is nil on the HTTP path. A deleted runtime surfaces as pgx.ErrNoRows
+// so the WebSocket path can report it gone.
+func (h *Handler) recordTokenProbeOfflineHeartbeat(ctx context.Context, runtimeUUID pgtype.UUID, lease *daemonws.RuntimeLease) error {
+	rows, err := h.Queries.TouchAgentRuntimeLastSeenKeepStatus(ctx, runtimeUUID)
+	if err != nil {
+		return err
+	}
+	if rows == 0 {
+		return pgx.ErrNoRows
+	}
+	lease.MarkHeldOffline(time.Now())
+	return nil
 }
 
 type heartbeatLivenessState struct {

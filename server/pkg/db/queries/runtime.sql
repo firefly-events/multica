@@ -227,6 +227,17 @@ UPDATE agent_runtime
 SET last_seen_at = now()
 WHERE id = $1 AND status = 'online';
 
+-- name: TouchAgentRuntimeLastSeenKeepStatus :execrows
+-- Bumps last_seen_at without touching status, for a heartbeat whose
+-- token-guard probe reported the runtime's credential invalid. The daemon is
+-- alive, but the runtime must stay offline so nothing dispatches to it.
+-- Keeping last_seen_at fresh also stops the batch scheduler from mistaking
+-- the row for a sweeper-demoted one and restoring it online. Zero affected
+-- rows means the runtime was deleted.
+UPDATE agent_runtime
+SET last_seen_at = now()
+WHERE id = $1;
+
 -- name: TouchAgentRuntimesLastSeenBatch :many
 -- Bulk variant of TouchAgentRuntimeLastSeen used by the BatchedHeartbeatScheduler:
 -- coalesces N per-runtime "bump last_seen_at" requests into a single UPDATE so a
