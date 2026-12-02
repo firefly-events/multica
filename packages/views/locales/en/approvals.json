@@ -27,7 +27,7 @@
     "approver_label": "Your name",
     "approver_placeholder": "Enter your name",
     "note_label": "Note (optional)",
-    "note_placeholder": "Reasoning or context…",
+    "note_placeholder": "Reasoning or context...",
     "confirm_approve": "Approve",
     "confirm_reject": "Reject",
     "cancel": "Cancel"

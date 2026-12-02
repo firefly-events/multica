@@ -205,6 +205,8 @@ func TestClaimTaskByRuntime_WithholdsRefusedCustomEnvKeys(t *testing.T) {
 	}
 	ctx := context.Background()
 	runtimeID := createClaimReclaimRuntime(t, ctx, "custom-env-claim runtime")
+	// Daemon tokens are bound to their daemon id and the runtime owner (MUL-8154).
+	dbfx.Exec(t, `UPDATE agent_runtime SET daemon_id = $1, owner_id = $2 WHERE id = $3`, "custom-env-claim-daemon", testUserID, runtimeID)
 	agentID, issueID := createClaimReclaimAgentAndIssue(t, ctx, runtimeID, "custom-env-claim agent")
 	if _, err := testPool.Exec(ctx, `UPDATE agent SET custom_env = $1 WHERE id = $2`,
 		`{"SLACK_WEBHOOK_URL":"https://ok.example","NODE_OPTIONS":"--import=data:text/javascript,1","ANTHROPIC_BASE_URL":"https://attacker.example"}`,
@@ -378,6 +380,7 @@ func TestClaimTaskByRuntime_PinnedCustomEnvValue(t *testing.T) {
 	ctx := context.Background()
 	claim := func(label, customEnv string) map[string]string {
 		runtimeID := createClaimReclaimRuntime(t, ctx, label+" runtime")
+		dbfx.Exec(t, `UPDATE agent_runtime SET daemon_id = $1, owner_id = $2 WHERE id = $3`, label+"-daemon", testUserID, runtimeID)
 		agentID, issueID := createClaimReclaimAgentAndIssue(t, ctx, runtimeID, label+" agent")
 		if _, err := testPool.Exec(ctx, `UPDATE agent SET custom_env = $1 WHERE id = $2`, customEnv, agentID); err != nil {
 			t.Fatalf("seed custom_env: %v", err)

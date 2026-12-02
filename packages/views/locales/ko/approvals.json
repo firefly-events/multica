@@ -27,7 +27,7 @@
     "approver_label": "이름",
     "approver_placeholder": "이름을 입력하세요",
     "note_label": "메모 (선택사항)",
-    "note_placeholder": "이유 또는 컨텍스트…",
+    "note_placeholder": "이유 또는 컨텍스트...",
     "confirm_approve": "승인",
     "confirm_reject": "거부",
     "cancel": "취소"

@@ -219,7 +219,7 @@ func TestDaemonTaskRoutes_CrossUserRefused(t *testing.T) {
 	}
 }
 
-func registerAs(t *testing.T, userID, daemonID string, legacy []string) *httptest.ResponseRecorder {
+func ownerTestRegisterAs(t *testing.T, userID, daemonID string, legacy []string) *httptest.ResponseRecorder {
 	t.Helper()
 	body := map[string]any{
 		"workspace_id": testWorkspaceID,
@@ -244,7 +244,7 @@ func TestDaemonRegister_HijackRefused(t *testing.T) {
 	f := newRuntimeOwnerFixture(t)
 
 	// A re-registers with B's daemon_id: refused, B keeps the runtime.
-	w := registerAs(t, f.ownerA, f.daemonB, nil)
+	w := ownerTestRegisterAs(t, f.ownerA, f.daemonB, nil)
 	if w.Code != http.StatusForbidden {
 		t.Fatalf("re-register hijack = %d, want 403: %s", w.Code, w.Body.String())
 	}
@@ -254,7 +254,7 @@ func TestDaemonRegister_HijackRefused(t *testing.T) {
 
 	// A names B's daemon_id as a legacy id: B's runtime is not folded in.
 	newDaemon := "owner-a-new-daemon-" + uuid.NewString()
-	w = registerAs(t, f.ownerA, newDaemon, []string{f.daemonB})
+	w = ownerTestRegisterAs(t, f.ownerA, newDaemon, []string{f.daemonB})
 	if w.Code != http.StatusOK {
 		t.Fatalf("register with legacy ids = %d, want 200: %s", w.Code, w.Body.String())
 	}
@@ -268,13 +268,13 @@ func TestDaemonRegister_HijackRefused(t *testing.T) {
 	}
 
 	// The owner re-registers its own daemon_id (a reconnect).
-	w = registerAs(t, f.ownerB, f.daemonB, nil)
+	w = ownerTestRegisterAs(t, f.ownerB, f.daemonB, nil)
 	if w.Code != http.StatusOK {
 		t.Fatalf("owner re-register = %d, want 200: %s", w.Code, w.Body.String())
 	}
 }
 
-func TestDaemonRegister_OwnerlessRuntimeAdminOnly(t *testing.T) {
+func TestDaemonRoutes_OwnerlessRuntimeFailsClosed(t *testing.T) {
 	if testHandler == nil || testPool == nil {
 		t.Skip("database not available")
 	}
@@ -286,7 +286,7 @@ func TestDaemonRegister_OwnerlessRuntimeAdminOnly(t *testing.T) {
 	})
 
 	// A plain member neither registers over nor acts for an ownerless runtime.
-	if w := registerAs(t, member, daemonID, nil); w.Code != http.StatusForbidden {
+	if w := ownerTestRegisterAs(t, member, daemonID, nil); w.Code != http.StatusForbidden {
 		t.Fatalf("member register over ownerless runtime = %d, want 403: %s", w.Code, w.Body.String())
 	}
 	req := newRequestAs(member, http.MethodPost, "/api/daemon/heartbeat", map[string]any{"runtime_id": runtimeID})
@@ -296,12 +296,14 @@ func TestDaemonRegister_OwnerlessRuntimeAdminOnly(t *testing.T) {
 		t.Fatalf("member heartbeat on ownerless runtime = %d, want 404", w.Code)
 	}
 
-	// The workspace owner (testUserID) may.
+	// Upstream MUL-8154 fails closed: an ownerless runtime is reachable only by
+	// a daemon token for its own daemon, so even the workspace owner's user
+	// credential gets 404.
 	req = newRequestAs(testUserID, http.MethodPost, "/api/daemon/heartbeat", map[string]any{"runtime_id": runtimeID})
 	w = httptest.NewRecorder()
 	testHandler.DaemonHeartbeat(w, req)
-	if w.Code != http.StatusOK {
-		t.Fatalf("workspace-owner heartbeat on ownerless runtime = %d, want 200: %s", w.Code, w.Body.String())
+	if w.Code != http.StatusNotFound {
+		t.Fatalf("workspace-owner heartbeat on ownerless runtime = %d, want 404: %s", w.Code, w.Body.String())
 	}
 }
 
@@ -318,7 +320,7 @@ func TestDaemonRoutes_SharedUserStillWorks(t *testing.T) {
 	dbfx.Member(t, testWorkspaceID, operator, "member")
 	daemons := []string{"shared-one-" + uuid.NewString(), "shared-two-" + uuid.NewString()}
 	for _, d := range daemons {
-		if w := registerAs(t, operator, d, nil); w.Code != http.StatusOK {
+		if w := ownerTestRegisterAs(t, operator, d, nil); w.Code != http.StatusOK {
 			t.Fatalf("register %s = %d: %s", d, w.Code, w.Body.String())
 		}
 		d := d
@@ -338,7 +340,7 @@ func TestDaemonRoutes_SharedUserStillWorks(t *testing.T) {
 		if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), taskID) {
 			t.Fatalf("shared-user claim on %s = %d %s", d, w.Code, w.Body.String())
 		}
-		if w := registerAs(t, operator, d, nil); w.Code != http.StatusOK {
+		if w := ownerTestRegisterAs(t, operator, d, nil); w.Code != http.StatusOK {
 			t.Fatalf("shared-user re-register %s = %d: %s", d, w.Code, w.Body.String())
 		}
 	}

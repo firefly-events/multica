@@ -27,7 +27,7 @@
     "approver_label": "您的姓名",
     "approver_placeholder": "请输入姓名",
     "note_label": "备注（可选）",
-    "note_placeholder": "原因或上下文…",
+    "note_placeholder": "原因或上下文...",
     "confirm_approve": "批准",
     "confirm_reject": "拒绝",
     "cancel": "取消"

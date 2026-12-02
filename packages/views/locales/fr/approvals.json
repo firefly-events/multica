@@ -27,7 +27,7 @@
     "approver_label": "Votre nom",
     "approver_placeholder": "Entrez votre nom",
     "note_label": "Note (facultatif)",
-    "note_placeholder": "Justification ou contexte…",
+    "note_placeholder": "Justification ou contexte...",
     "confirm_approve": "Approuver",
     "confirm_reject": "Rejeter",
     "cancel": "Annuler"

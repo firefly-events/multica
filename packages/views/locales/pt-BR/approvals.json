@@ -1,0 +1,53 @@
+{
+  "page": {
+    "title": "Aprovações",
+    "tagline": "Revise e trate as solicitações de aprovação pendentes."
+  },
+  "tabs": {
+    "pending": "Pendentes",
+    "history": "Histórico"
+  },
+  "table": {
+    "action": "Ação",
+    "requested_by": "Solicitado por",
+    "requested_at": "Solicitado",
+    "mode": "Modo",
+    "decision": "Decisão",
+    "resolved_at": "Resolvido",
+    "approver": "Aprovador"
+  },
+  "mode": {
+    "human-gate": "Revisão humana",
+    "agent-quorum": "Quórum de agentes",
+    "multi-agent-vote": "Votação multiagente"
+  },
+  "action_dialog": {
+    "title_approve": "Aprovar solicitação",
+    "title_reject": "Rejeitar solicitação",
+    "approver_label": "Seu nome",
+    "approver_placeholder": "Digite seu nome",
+    "note_label": "Observação (opcional)",
+    "note_placeholder": "Motivo ou contexto...",
+    "confirm_approve": "Aprovar",
+    "confirm_reject": "Rejeitar",
+    "cancel": "Cancelar"
+  },
+  "decision": {
+    "allowed": "Aprovado",
+    "denied": "Rejeitado"
+  },
+  "empty": {
+    "pending_title": "Nenhuma aprovação pendente",
+    "pending_body": "As ações que exigem aprovação aparecerão aqui.",
+    "history_title": "Nenhuma decisão registrada",
+    "history_body": "As aprovações resolvidas e sua trilha de auditoria aparecerão aqui."
+  },
+  "error": {
+    "load": "Não foi possível carregar as aprovações.",
+    "submit": "Não foi possível enviar a decisão.",
+    "retry": "Tentar novamente"
+  },
+  "badge": {
+    "pending": "Pendente"
+  }
+}

@@ -27,7 +27,7 @@
     "approver_label": "あなたの名前",
     "approver_placeholder": "名前を入力してください",
     "note_label": "メモ（任意）",
-    "note_placeholder": "理由やコンテキスト…",
+    "note_placeholder": "理由やコンテキスト...",
     "confirm_approve": "承認",
     "confirm_reject": "拒否",
     "cancel": "キャンセル"
