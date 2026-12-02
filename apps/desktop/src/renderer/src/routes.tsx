@@ -19,6 +19,7 @@ import { AttachmentPreviewRoute } from "./pages/attachment-preview-page";
 import { IssuesPage } from "@multica/views/issues/components";
 import { ProjectsPage } from "@multica/views/projects/components";
 import { DashboardPage } from "@multica/views/dashboard";
+import { ApprovalsPage } from "@multica/views/approvals";
 import { AutopilotsPage } from "@multica/views/autopilots/components";
 import { MyIssuesPage } from "@multica/views/my-issues";
 import { SkillsPage } from "@multica/views/skills";
@@ -185,6 +186,7 @@ export const appRoutes: RouteObject[] = [
           { path: "chat", element: <ChatPage /> },
           { path: "attachments/:id/preview", element: <AttachmentPreviewRoute /> },
           { path: "usage", element: <DashboardPage /> },
+          { path: "approvals", element: <ApprovalsPage /> },
           { path: "settings", element: <DesktopSettingsRoute /> },
         ],
       },

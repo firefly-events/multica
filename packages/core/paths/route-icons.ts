@@ -42,7 +42,8 @@ export type RouteIconName =
   | "FileArchive"
   | "FileAudio"
   | "FileVideo"
-  | "FileQuestion";
+  | "FileQuestion"
+  | "ShieldCheck";
 
 /** i18n label key (under the `layout.nav` namespace) for a page. */
 export type NavLabelKey =
@@ -60,7 +61,8 @@ export type NavLabelKey =
   | "docs"
   | "skills"
   | "apps"
-  | "settings";
+  | "settings"
+  | "approvals";
 
 /** Stable identifier for each workspace navigation page. */
 export type WorkspacePageKey =
@@ -78,7 +80,8 @@ export type WorkspacePageKey =
   | "docs"
   | "skills"
   | "apps"
-  | "settings";
+  | "settings"
+  | "approvals";
 
 export interface WorkspacePage {
   /** Route segment at index 1 of `/{slug}/{segment}/...`. */
@@ -109,6 +112,7 @@ export const WORKSPACE_PAGES: Record<WorkspacePageKey, WorkspacePage> = {
   skills: { segment: "skills", icon: "BookOpenText", navKey: "skills" },
   apps: { segment: "apps", icon: "Plug", navKey: "apps" },
   settings: { segment: "settings", icon: "Settings", navKey: "settings" },
+  approvals: { segment: "approvals", icon: "ShieldCheck", navKey: "approvals" },
 };
 
 /** Reverse lookup: route segment → page key. */

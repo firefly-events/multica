@@ -117,6 +117,7 @@ function workspaceScoped(slug: string) {
     appDetail: (toolkitSlug: string) => `${ws}/apps/${encode(toolkitSlug)}`,
     settings: () => `${ws}/settings`,
     attachmentPreview: (id: string) => `${ws}/attachments/${encode(id)}/preview`,
+    approvals: () => `${ws}/approvals`,
   };
 }
 

@@ -13,6 +13,7 @@
     "skills": "Skills",
     "apps": "应用",
     "settings": "设置",
+    "approvals": "审批",
     "views": "视图",
     "docs": "知识库"
   },
@@ -207,6 +208,7 @@
       "squads_and_members": "小队与成员",
       "members_other": "{{count}} 位成员",
       "resources": "资源",
+      "plugins": "插件",
       "runtimes_online_other": "{{count}} 个在线",
       "invite_member": "邀请成员",
       "open_issue": "打开 {{identifier}}"

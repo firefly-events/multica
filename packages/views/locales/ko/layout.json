@@ -13,6 +13,7 @@
     "skills": "스킬",
     "apps": "앱",
     "settings": "설정",
+    "approvals": "승인",
     "views": "뷰",
     "docs": "문서"
   },
@@ -207,6 +208,7 @@
       "squads_and_members": "스쿼드 및 멤버",
       "members_other": "멤버 {{count}}명",
       "resources": "리소스",
+      "plugins": "플러그인",
       "runtimes_online_other": "{{count}}대 온라인",
       "invite_member": "멤버 초대",
       "open_issue": "{{identifier}} 열기"

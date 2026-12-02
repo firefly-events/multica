@@ -2,7 +2,7 @@
 
 import { useId, useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowUpRight, BarChart3, BookOpenText, Bot, MessageSquare, Monitor, Plug, Plus, User, UserPlus, Users } from "@multica/ui/icons";
+import { ArrowUpRight, BarChart3, BookOpenText, Bot, MessageSquare, Monitor, Plug, Plus, ShieldCheck, User, UserPlus, Users } from "@multica/ui/icons";
 import { DropdownMenuItem } from "@multica/ui/components/ui/dropdown-menu";
 import { cn } from "@multica/ui/lib/utils";
 import { ActorAvatar } from "@multica/ui/components/common/actor-avatar";
@@ -40,6 +40,7 @@ import {
   PanelSection,
   PANEL_ROW_CLASS,
   isPathWithin,
+  panelRowAnchor,
   panelRowStateClass,
 } from "../panel-nav";
 import { useTeamAgentStatus } from "./team-status";
@@ -325,6 +326,65 @@ function AppsPanelLink({ wsId }: { wsId: string }) {
       active={isPathWithin(pathname, p.apps())}
       trailing={<PanelCount value={attention} />}
     />
+  );
+}
+
+interface InstalledPlugin {
+  manifest: Record<string, unknown>;
+  enabled: boolean;
+}
+
+/**
+ * Tabs contributed by locally installed plugins (Pantheon fork): the web app's
+ * `/api/plugins` route lists `~/.multica/plugins/*` manifests, and every
+ * enabled one with a `ui.tab` label and `ui.url` gets an external link here.
+ * Hidden when nothing is installed or the route is unavailable (desktop).
+ */
+function PluginsPanelSection() {
+  const { t } = useT("layout");
+  const { data: installedPlugins = [] } = useQuery<InstalledPlugin[]>({
+    queryKey: ["plugins"],
+    queryFn: async () => {
+      try {
+        const res = await fetch("/api/plugins");
+        if (!res.ok) return [];
+        return (await res.json()) as InstalledPlugin[];
+      } catch {
+        return [];
+      }
+    },
+    staleTime: 30_000,
+  });
+  const tabs = installedPlugins.flatMap((plugin) => {
+    const ui = plugin.manifest.ui as Record<string, unknown> | null | undefined;
+    if (!plugin.enabled || !ui || typeof ui.tab !== "string" || typeof ui.url !== "string") return [];
+    return [{ key: String(plugin.manifest.name ?? ui.url), label: ui.tab, url: ui.url }];
+  });
+  if (tabs.length === 0) return null;
+  return (
+    <PanelSection label={t(($) => $.panels.team.plugins)}>
+      <PanelList>
+        {tabs.map((tab) => (
+          <li key={tab.key}>
+            <a
+              href={tab.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              {...panelRowAnchor(false)}
+              className={cn(
+                PANEL_ROW_CLASS,
+                panelRowStateClass(false),
+                "[&_svg:not([class*='size-'])]:size-4 [&_svg]:shrink-0",
+              )}
+            >
+              <Plug />
+              <span className="min-w-0 flex-1 truncate">{tab.label}</span>
+              <ArrowUpRight className="text-muted-foreground" />
+            </a>
+          </li>
+        ))}
+      </PanelList>
+    </PanelSection>
   );
 }
 
@@ -625,8 +685,16 @@ export function TeamPanel() {
               label={t(($) => $.nav.usage)}
               active={isPathWithin(pathname, p.usage())}
             />
+            <PanelLink
+              href={p.approvals()}
+              icon={<ShieldCheck />}
+              label={t(($) => $.nav.approvals)}
+              active={isPathWithin(pathname, p.approvals())}
+            />
           </PanelList>
         </PanelSection>
+
+        <PluginsPanelSection />
       </PanelBody>
     </>
   );

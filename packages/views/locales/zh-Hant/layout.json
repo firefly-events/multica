@@ -13,6 +13,7 @@
     "skills": "Skills",
     "apps": "應用程式",
     "settings": "設定",
+    "approvals": "審批",
     "views": "檢視",
     "docs": "知識庫"
   },
@@ -207,6 +208,7 @@
       "squads_and_members": "小隊與成員",
       "members_other": "{{count}} 位成員",
       "resources": "資源",
+      "plugins": "外掛程式",
       "runtimes_online_other": "{{count}} 台線上",
       "invite_member": "邀請成員",
       "open_issue": "開啟 {{identifier}}"
