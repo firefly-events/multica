@@ -335,8 +335,9 @@ func classifyAgentErrorText(lower string) Reason {
 	//    Bun's fetch (OpenCode's runtime) words a failed TLS handshake and a
 	//    peer-dropped socket as fixed sentences behind EPROTO / ECONNRESET.
 	//    OpenCode does not retry EPROTO itself, so the session ends on that
-	//    bare text and, before PANT-1600, landed in agent_error.unknown. See
-	//    isBunFetchTransportFailure.
+	//    bare text, which used to land in agent_error.unknown (or
+	//    process_failure with the exit wrapper). See isBunFetchTransportFailure
+	//    (PANT-1600).
 	case isPiProviderNetworkError(lower), isCursorProviderNetworkError(lower),
 		isEgressFailure(lower), isBunFetchTransportFailure(lower),
 		containsAny(lower,
@@ -773,6 +774,16 @@ var legacyEgressReasons = map[string]bool{
 	"agent_error":                     true,
 }
 
+// legacyBunFetchTransportReasons are the buckets a daemon predating
+// isBunFetchTransportFailure lands Bun's EPROTO / ECONNRESET text in: unknown
+// for the bare message, process_failure once the CLI's exit-status wrapper is
+// appended, and the pre-MUL-1949 coarse agent_error.
+var legacyBunFetchTransportReasons = map[string]bool{
+	string(ReasonAgentProcessFailure): true,
+	string(ReasonAgentUnknown):        true,
+	"agent_error":                     true,
+}
+
 // legacyConcurrentRequestLimitReasons are the stale buckets emitted by daemons
 // whose classifiers let a generic token/context or HTTP 403 rule win over this
 // more specific wire shape. The raw witness keeps the upgrade narrow; unrelated
@@ -904,9 +915,13 @@ func NormalizeDaemonReason(reason, rawError string) Reason {
 	if legacyEgressReasons[reason] && isEgressFailure(lowerError) {
 		return ReasonAgentProviderNetwork
 	}
-	// PANT-1600: same gap for Bun's EPROTO / ECONNRESET wording. Classify must
-	// agree, so co-occurring provider evidence keeps the more specific reason.
-	if legacyEgressReasons[reason] && isBunFetchTransportFailure(lowerError) &&
+	// PANT-1600: same mixed-version gap for Bun's EPROTO / ECONNRESET
+	// wording. Classify must agree, so co-occurring auth, quota or capacity
+	// evidence keeps the more specific reason. A preparation-phase error that happens to carry
+	// the sentence (e.g. in a setup CLI's stderr) stays with the #7913
+	// upgrade below: no agent ever ran, so it is not a provider cut.
+	if legacyBunFetchTransportReasons[reason] && isBunFetchTransportFailure(lowerError) &&
+		!hasAnyPrefix(lowerError, legacyEnvironmentPrepareWitnesses...) &&
 		Classify(rawError) == ReasonAgentProviderNetwork {
 		return ReasonAgentProviderNetwork
 	}
