@@ -847,6 +847,19 @@ type DaemonToken struct {
 	OwnerID     pgtype.UUID        `json:"owner_id"`
 }
 
+type Dashboard struct {
+	ID             pgtype.UUID        `json:"id"`
+	WorkspaceID    pgtype.UUID        `json:"workspace_id"`
+	OwnerID        pgtype.UUID        `json:"owner_id"`
+	Name           string             `json:"name"`
+	Description    pgtype.Text        `json:"description"`
+	Layout         []byte             `json:"layout"`
+	FilterOverride []byte             `json:"filter_override"`
+	DateOverride   []byte             `json:"date_override"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
+}
+
 type DashboardRangeView struct {
 	WorkspaceID            pgtype.UUID        `json:"workspace_id"`
 	Day                    pgtype.Date        `json:"day"`
@@ -863,6 +876,19 @@ type DashboardRangeView struct {
 	LastViewedAt           pgtype.Timestamptz `json:"last_viewed_at"`
 	CreatedAt              pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt              pgtype.Timestamptz `json:"updated_at"`
+}
+
+type DashboardTile struct {
+	ID             pgtype.UUID        `json:"id"`
+	WorkspaceID    pgtype.UUID        `json:"workspace_id"`
+	DashboardID    pgtype.UUID        `json:"dashboard_id"`
+	InsightID      pgtype.UUID        `json:"insight_id"`
+	Position       int32              `json:"position"`
+	Layout         []byte             `json:"layout"`
+	FilterOverride []byte             `json:"filter_override"`
+	DateOverride   []byte             `json:"date_override"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
 }
 
 // KMS-wrapped data keys shared by encrypted columns. Written by the key service only; the newest id seals new values.
@@ -1143,6 +1169,19 @@ type InboxItem struct {
 	SnoozedUntil  pgtype.Timestamptz `json:"snoozed_until"`
 	SnoozedAt     pgtype.Timestamptz `json:"snoozed_at"`
 	ReturnedAt    pgtype.Timestamptz `json:"returned_at"`
+}
+
+type Insight struct {
+	ID            pgtype.UUID        `json:"id"`
+	WorkspaceID   pgtype.UUID        `json:"workspace_id"`
+	OwnerID       pgtype.UUID        `json:"owner_id"`
+	Name          string             `json:"name"`
+	ChartType     string             `json:"chart_type"`
+	MetricSpec    []byte             `json:"metric_spec"`
+	DimensionSpec []byte             `json:"dimension_spec"`
+	FilterSpec    []byte             `json:"filter_spec"`
+	CreatedAt     pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
 }
 
 type InstanceTelemetryState struct {
@@ -1889,6 +1928,29 @@ type RemoteAppOauthClient struct {
 	ClientSecret            []byte             `json:"client_secret"`
 	TokenEndpointAuthMethod string             `json:"token_endpoint_auth_method"`
 	CreatedAt               pgtype.Timestamptz `json:"created_at"`
+}
+
+type Report struct {
+	ID          pgtype.UUID        `json:"id"`
+	WorkspaceID pgtype.UUID        `json:"workspace_id"`
+	OwnerID     pgtype.UUID        `json:"owner_id"`
+	Slug        string             `json:"slug"`
+	Type        string             `json:"type"`
+	Title       string             `json:"title"`
+	TemplateRef []byte             `json:"template_ref"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
+}
+
+type ReportExecution struct {
+	ID                pgtype.UUID        `json:"id"`
+	WorkspaceID       pgtype.UUID        `json:"workspace_id"`
+	ReportID          pgtype.UUID        `json:"report_id"`
+	OwnerID           pgtype.UUID        `json:"owner_id"`
+	GeneratedAt       pgtype.Timestamptz `json:"generated_at"`
+	ResultsSnapshot   []byte             `json:"results_snapshot"`
+	NarrativeSnapshot []byte             `json:"narrative_snapshot"`
+	CreatedAt         pgtype.Timestamptz `json:"created_at"`
 }
 
 type RuntimeProfile struct {
