@@ -113,6 +113,15 @@ fi
 kill_switch_env="$tmp_dir/.env.kill-switch"
 sed 's/^# FF_LOCAL_SEARCH_INDEX=off$/FF_LOCAL_SEARCH_INDEX=off/' "$tmp_env" >"$kill_switch_env"
 require_env "$(backend_flags "$kill_switch_env")" 'FF_LOCAL_SEARCH_INDEX=off'
+# Plugins stay off until plugins_v1 is on. Both documented routes must reach
+# the backend from .env alone: the FF_ override and the rules-file path.
+plugins_env="$tmp_dir/.env.plugins"
+sed 's/^# FF_PLUGINS_V1=true$/FF_PLUGINS_V1=true/' "$tmp_env" >"$plugins_env"
+require_env "$(backend_flags "$plugins_env")" 'FF_PLUGINS_V1=true'
+flags_file_env="$tmp_dir/.env.flags-file"
+sed 's#^MULTICA_FEATURE_FLAGS_FILE=$#MULTICA_FEATURE_FLAGS_FILE=/app/config/feature-flags.yaml#' "$tmp_env" >"$flags_file_env"
+require_config "$(docker compose --env-file "$flags_file_env" -f docker-compose.selfhost.yml config)" \
+  'MULTICA_FEATURE_FLAGS_FILE: /app/config/feature-flags.yaml'
 collab_config="$(env -u COLLAB_SECRET -u COLLAB_INTERNAL_URL -u COMPOSE_PROFILES -u FF_ISSUE_DESCRIPTION_LIVE \
   docker compose --env-file "$collab_env" -f docker-compose.selfhost.yml config --format json)"
 node -e '
@@ -156,7 +165,6 @@ POSTHOG_API_KEY                      Cloud product analytics (PostHog)
 POSTHOG_HOST                         Cloud product analytics (PostHog)
 FF_BILLING_WORKSPACE_SUBSCRIPTIONS   needs multica-cloud billing, which self-host does not run
 CLOUDFRONT_PRIVATE_KEY_SECRET        Cloud reads the key from AWS Secrets Manager; it outranks CLOUDFRONT_PRIVATE_KEY and .env.example ships a default name, so passing it would break the key self-host does pass
-MULTICA_FEATURE_FLAGS_FILE           a path inside the container: set it in a compose override together with the mount; FF_ variables cover single flags
 MULTICA_APPS_SECRET_KEY              remote MCP apps run inside Connected Apps, which needs Composio; self-host does not configure Composio yet
 LOCAL_UPLOAD_DIR                     uploads must stay on the backend_uploads volume mounted at /app/data/uploads
 MULTICA_SERVER_URL                   the server only writes this name into agent setup commands; the daemon sets it
