@@ -6,9 +6,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
+	"github.com/multica-ai/multica/server/internal/daemonws"
 	"github.com/multica-ai/multica/server/internal/service"
 	db "github.com/multica-ai/multica/server/pkg/db/generated"
+	"github.com/multica-ai/multica/server/pkg/protocol"
 )
 
 // DOS-1037: a runtime whose token-guard probe fails must be excluded from
@@ -234,4 +237,146 @@ func TestApplyTokenProbeStatus(t *testing.T) {
 			}
 		})
 	}
+}
+
+// tokenProbeHeartbeatFixture creates a daemon-owned runtime that the HTTP and
+// WebSocket heartbeat paths authorize, plus an agent bound to it so dispatch
+// readiness can be asserted. last_seen_at starts an hour old, as if the
+// runtime had been quiet, so a write is easy to observe.
+func tokenProbeHeartbeatFixture(t *testing.T, name string) (db.Agent, string) {
+	t.Helper()
+	ctx := context.Background()
+	runtimeID := createRuntimeLocalSkillTestRuntime(t, testUserID)
+	setRuntimeLastSeenAt(t, runtimeID, time.Now().Add(-time.Hour))
+
+	var agentID string
+	if err := testPool.QueryRow(ctx, `
+		INSERT INTO agent (
+			workspace_id, name, description, runtime_mode, runtime_config,
+			runtime_id, visibility, max_concurrent_tasks, owner_id
+		)
+		VALUES ($1, $2, '', 'local', '{}'::jsonb, $3, 'workspace', 1, $4)
+		RETURNING id
+	`, testWorkspaceID, name, runtimeID, testUserID).Scan(&agentID); err != nil {
+		t.Fatalf("create agent: %v", err)
+	}
+	t.Cleanup(func() { testPool.Exec(context.Background(), `DELETE FROM agent WHERE id = $1`, agentID) })
+
+	agent, err := testHandler.Queries.GetAgent(ctx, parseUUID(agentID))
+	if err != nil {
+		t.Fatalf("load agent: %v", err)
+	}
+	return agent, runtimeID
+}
+
+func assertTokenProbeRuntimeState(t *testing.T, agent db.Agent, runtimeID, wantStatus string, wantReady bool) time.Time {
+	t.Helper()
+	status, lastSeen, _ := readRuntimeRow(t, runtimeID)
+	if status != wantStatus {
+		t.Fatalf("runtime status = %q, want %q", status, wantStatus)
+	}
+	verdict, err := service.AgentReadiness(context.Background(), service.RuntimeLookup{Queries: testHandler.Queries, Source: "test"}, agent)
+	if err != nil {
+		t.Fatalf("AgentReadiness: %v", err)
+	}
+	if verdict.Ready() != wantReady {
+		t.Fatalf("AgentReadiness Ready() = %v, want %v (reason=%q)", verdict.Ready(), wantReady, verdict.Reason)
+	}
+	return lastSeen
+}
+
+// TestDaemonHeartbeat_TokenProbeOfflineSticks pins PANT-1632 on the HTTP
+// path: the heartbeat that carries a failed token probe used to mark the
+// runtime offline and then flip it straight back online while recording
+// liveness. The offline verdict must hold across beats, only last_seen_at
+// moves, and a later healthy probe restores dispatch.
+func TestDaemonHeartbeat_TokenProbeOfflineSticks(t *testing.T) {
+	if testHandler == nil || testPool == nil {
+		t.Skip("database not available")
+	}
+	agent, runtimeID := tokenProbeHeartbeatFixture(t, "token-probe-http-heartbeat-agent")
+
+	h := *testHandler
+	h.LivenessStore = NewNoopLivenessStore()
+	h.HeartbeatScheduler = NewPassthroughHeartbeatScheduler(testHandler.Queries)
+
+	beat := func(tokenStatus string) {
+		t.Helper()
+		w := httptest.NewRecorder()
+		h.DaemonHeartbeat(w, newOwnerDaemonRequest(http.MethodPost, "/api/daemon/heartbeat", map[string]any{
+			"runtime_id":   runtimeID,
+			"token_status": tokenStatus,
+		}))
+		if w.Code != http.StatusOK {
+			t.Fatalf("heartbeat token_status=%q: got %d: %s", tokenStatus, w.Code, w.Body.String())
+		}
+	}
+
+	_, before, _ := readRuntimeRow(t, runtimeID)
+	beat("offline")
+	afterFirst := assertTokenProbeRuntimeState(t, agent, runtimeID, "offline", false)
+	if !afterFirst.After(before) {
+		t.Fatalf("offline heartbeat did not bump last_seen_at: before=%s after=%s", before, afterFirst)
+	}
+
+	// The daemon repeats its cached verdict on every beat.
+	beat("offline")
+	assertTokenProbeRuntimeState(t, agent, runtimeID, "offline", false)
+
+	beat("online")
+	assertTokenProbeRuntimeState(t, agent, runtimeID, "online", true)
+}
+
+// TestHandleDaemonWSHeartbeat_TokenProbeOfflineSticks is the WebSocket mirror.
+// The lease snapshot still says online when the offline verdict arrives, and
+// an earlier beat may have queued a batched last_seen_at write: neither may
+// bring the runtime back online.
+func TestHandleDaemonWSHeartbeat_TokenProbeOfflineSticks(t *testing.T) {
+	if testHandler == nil || testPool == nil {
+		t.Skip("database not available")
+	}
+	ctx := context.Background()
+	agent, runtimeID := tokenProbeHeartbeatFixture(t, "token-probe-ws-heartbeat-agent")
+
+	scheduler := NewBatchedHeartbeatScheduler(testHandler.Queries, time.Hour, nil)
+	h := *testHandler
+	h.LivenessStore = NewNoopLivenessStore()
+	h.HeartbeatScheduler = scheduler
+	lease := daemonws.NewRuntimeLease(testWorkspaceID, "online", time.Now().Add(-time.Hour), true)
+	identity := daemonws.ClientIdentity{
+		WorkspaceIDs:  []string{testWorkspaceID},
+		RuntimeLeases: map[string]*daemonws.RuntimeLease{runtimeID: lease},
+	}
+	beat := func(tokenStatus string) {
+		t.Helper()
+		ack, err := h.HandleDaemonWSHeartbeat(ctx, identity, runtimeID, protocol.DaemonHeartbeatRequestPayload{TokenStatus: tokenStatus})
+		if err != nil {
+			t.Fatalf("WS heartbeat token_status=%q: %v", tokenStatus, err)
+		}
+		if ack == nil || ack.RuntimeGone {
+			t.Fatalf("WS heartbeat token_status=%q: ack = %+v, want a live ack", tokenStatus, ack)
+		}
+	}
+
+	// An ordinary beat with a stale watermark queues a batched write.
+	beat("")
+	if got := scheduler.PendingCount(); got != 1 {
+		t.Fatalf("pending batched writes = %d, want 1", got)
+	}
+
+	beat("offline")
+	assertTokenProbeRuntimeState(t, agent, runtimeID, "offline", false)
+	if state := lease.Snapshot(); state.Status != "offline" {
+		t.Fatalf("lease status = %q, want offline after a failed probe", state.Status)
+	}
+
+	// Flushing the earlier queued write must not restore the runtime.
+	scheduler.FlushNow(ctx)
+	assertTokenProbeRuntimeState(t, agent, runtimeID, "offline", false)
+
+	beat("offline")
+	assertTokenProbeRuntimeState(t, agent, runtimeID, "offline", false)
+
+	beat("online")
+	assertTokenProbeRuntimeState(t, agent, runtimeID, "online", true)
 }

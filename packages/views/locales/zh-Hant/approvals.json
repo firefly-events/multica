@@ -1,0 +1,62 @@
+{
+  "page": {
+    "title": "審批",
+    "tagline": "查看並處理待審批請求。",
+    "pending_count": "{{n}} 條待審批"
+  },
+  "tabs": {
+    "pending": "待審批",
+    "history": "歷史"
+  },
+  "table": {
+    "action": "操作",
+    "requested_by": "請求者",
+    "requested_at": "請求時間",
+    "mode": "模式",
+    "decision": "決定",
+    "resolved_at": "解決時間",
+    "approver": "審批者"
+  },
+  "mode": {
+    "human-gate": "人工審核",
+    "agent-quorum": "代理仲裁",
+    "multi-agent-vote": "多代理投票"
+  },
+  "action_dialog": {
+    "title_approve": "批准請求",
+    "title_reject": "拒絕請求",
+    "approver_label": "您的姓名",
+    "approver_placeholder": "請輸入姓名",
+    "note_label": "備註（選填）",
+    "note_placeholder": "原因或上下文...",
+    "confirm_approve": "批准",
+    "confirm_reject": "拒絕",
+    "cancel": "取消"
+  },
+  "decision": {
+    "allowed": "已批准",
+    "denied": "已拒絕"
+  },
+  "empty": {
+    "pending_title": "暫無待審批",
+    "pending_body": "需要簽核的操作將顯示在此處。",
+    "history_title": "暫無決定記錄",
+    "history_body": "已解決的審批及其審計記錄將顯示在此處。"
+  },
+  "error": {
+    "load": "無法載入審批。",
+    "submit": "無法提交決定。",
+    "retry": "重試"
+  },
+  "badge": {
+    "pending": "待處理"
+  },
+  "relative_time": {
+    "just_now": "剛剛",
+    "minutes_ago": "{{n}} 分鐘前",
+    "hours_ago": "{{n}} 小時前"
+  },
+  "votes": {
+    "hard_veto": "一票否決"
+  }
+}

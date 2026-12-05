@@ -1,7 +1,8 @@
 {
   "page": {
     "title": "审批",
-    "tagline": "查看并处理待审批请求。"
+    "tagline": "查看并处理待审批请求。",
+    "pending_count": "{{n}} 条待审批"
   },
   "tabs": {
     "pending": "待审批",
@@ -27,7 +28,7 @@
     "approver_label": "您的姓名",
     "approver_placeholder": "请输入姓名",
     "note_label": "备注（可选）",
-    "note_placeholder": "原因或上下文…",
+    "note_placeholder": "原因或上下文...",
     "confirm_approve": "批准",
     "confirm_reject": "拒绝",
     "cancel": "取消"
@@ -49,5 +50,13 @@
   },
   "badge": {
     "pending": "待处理"
+  },
+  "relative_time": {
+    "just_now": "刚刚",
+    "minutes_ago": "{{n}} 分钟前",
+    "hours_ago": "{{n}} 小时前"
+  },
+  "votes": {
+    "hard_veto": "一票否决"
   }
 }

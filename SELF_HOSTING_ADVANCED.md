@@ -55,7 +55,7 @@ Use this option when your deployment cannot reach the public internet or you alr
 
 STARTTLS is used automatically when advertised by the server. Port 465 (SMTPS / implicit TLS) is supported and auto-enables implicit TLS; set `SMTP_TLS=implicit` (aliases `smtps`, `ssl`) to force it on a non-standard port.
 
-> **Note:** If neither Resend nor SMTP is configured, generated verification codes are printed to backend logs — copy them from there to log in. A fixed local testing code (e.g. `888888`) is **opt-in only**: set `MULTICA_DEV_VERIFICATION_CODE=888888` in `.env` and keep `APP_ENV` non-production. The Docker self-host stack pins `APP_ENV=production`, so the shortcut is ignored there. **Never enable a fixed code on a publicly reachable instance.**
+> **Note:** If neither Resend nor SMTP is configured, generated verification codes are printed to backend logs — copy them from there to log in. A fixed local testing code (e.g. `888888`) is **opt-in only**: set `MULTICA_DEV_VERIFICATION_CODE=888888` in `.env` and explicitly set `APP_ENV` to one of `development`, `dev`, `local`, or `test`. Any other `APP_ENV` value (including empty, `production`, `prod`, or `staging`) is treated as production and ignores the shortcut. **Never enable a fixed code on a publicly reachable instance.**
 
 ### Google OAuth (Optional)
 
@@ -71,23 +71,62 @@ Changes take effect after restarting the backend / compose stack. The web UI rea
 
 | Variable | Description |
 |----------|-------------|
-| `ALLOW_SIGNUP` | Set to `false` to disable new user signups on a private instance |
+| `ALLOW_SIGNUP` | Set to `false` to restrict new accounts to allowlisted or invited users |
 | `ALLOWED_EMAIL_DOMAINS` | Optional comma-separated allowlist of email domains |
 | `ALLOWED_EMAILS` | Optional comma-separated allowlist of exact email addresses |
 | `DISABLE_WORKSPACE_CREATION` | Set to `true` to make `POST /api/workspaces` return 403 for every caller — users can only join workspaces they were invited to |
+| `WORKSPACE_CREATION_ALLOWED_EMAILS` | Optional comma-separated list of exact email addresses allowed to create workspaces. When set, everyone else gets 403 from `POST /api/workspaces`. Ignored when `DISABLE_WORKSPACE_CREATION=true` |
+| `ACCESS_ALLOWED_EMAILS` | Optional comma-separated list of accounts allowed to sign in and call the API: exact addresses or `*@domain` wildcards. When set, everyone else gets 403 on every API call |
 
 Changes take effect after restarting the backend / compose stack. The web UI reads `ALLOW_SIGNUP` and `DISABLE_WORKSPACE_CREATION` from `/api/config` at runtime, so no web rebuild is needed.
 
 #### Locking down workspace creation
 
-`ALLOW_SIGNUP=false` blocks new accounts from being created, but it does **not** block an already-signed-in user from creating another workspace via `POST /api/workspaces`. On a self-hosted instance where every issue/repo/agent must be visible to the platform admin, set `DISABLE_WORKSPACE_CREATION=true` to close that gap. The recommended bootstrap sequence is:
+`ALLOW_SIGNUP=false` restricts new accounts to allowlisted or invited users, but it does **not** block an already-signed-in user from creating another workspace via `POST /api/workspaces`. On a self-hosted instance where every issue/repo/agent must be visible to the platform admin, set `DISABLE_WORKSPACE_CREATION=true` to close that gap. The recommended bootstrap sequence is:
 
 1. Start the instance with `DISABLE_WORKSPACE_CREATION=false` (the default).
 2. Sign in as the admin and create the shared workspace.
-3. Set `DISABLE_WORKSPACE_CREATION=true` and restart the backend. Optionally set `ALLOW_SIGNUP=false` at the same time if you also want to block new account creation.
+3. Set `DISABLE_WORKSPACE_CREATION=true` and restart the backend. Optionally set `ALLOW_SIGNUP=false` at the same time if you also want to restrict new account creation.
 4. Going forward, additional users join via invitation only — the "Create workspace" affordance is hidden in the UI and any direct API call returns 403.
 
-> Note: setting `ALLOW_SIGNUP=false` blocks **all** new account creation, including users who already have a pending invitation. If you need invited users to be able to sign up but not create their own workspaces, keep `ALLOW_SIGNUP=true` (optionally combined with `ALLOWED_EMAIL_DOMAINS` / `ALLOWED_EMAILS`) and only flip `DISABLE_WORKSPACE_CREATION=true`.
+#### Letting only selected users create workspaces
+
+If a few people (for example platform or team leads) need to keep creating workspaces while everyone else only joins by invitation, set `WORKSPACE_CREATION_ALLOWED_EMAILS` instead of toggling `DISABLE_WORKSPACE_CREATION` back and forth:
+
+```dotenv
+WORKSPACE_CREATION_ALLOWED_EMAILS=alice@example.com,bob@example.com
+```
+
+`POST /api/workspaces` is evaluated in this order:
+
+1. `DISABLE_WORKSPACE_CREATION=true` → 403 for everyone, including listed users.
+2. `WORKSPACE_CREATION_ALLOWED_EMAILS` empty → allowed for every signed-in user (default).
+3. The caller's account email matches an entry (case-insensitive) → allowed.
+4. Otherwise → 403.
+
+Things to know:
+
+- The list only controls who can create a workspace. It is not an instance-admin role: listed users get no visibility into, or management rights over, workspaces they are not a member of. Keeping new workspaces visible to the people who run the instance still depends on inviting them.
+- The UI does not hide the "Create workspace" entry points for unlisted users. They see the server's error message when they try.
+- This list is separate from `ALLOWED_EMAILS` / `ALLOWED_EMAIL_DOMAINS`, which only control who can sign up.
+
+> Note: setting `ALLOW_SIGNUP=false` enables invite-only account creation. A new user with a live pending workspace invitation can create an account with the invited email; users without an allowlist match or a valid invitation remain blocked. Invitations also permit emails outside configured allowlists when `ALLOW_SIGNUP=true`. Revocation does not delete accounts already created using an invitation or prevent those accounts from signing in. Combine this with `DISABLE_WORKSPACE_CREATION=true` when invitees must join an existing workspace instead of creating their own.
+
+#### Restricting the whole instance to selected accounts
+
+To let only certain people use the instance at all, set `ACCESS_ALLOWED_EMAILS`. Each entry is either an exact address or `*@domain` for every address on that domain:
+
+```dotenv
+ACCESS_ALLOWED_EMAILS=*@example.com,contractor@partner.com
+```
+
+- Empty (the default) → no restriction.
+- Otherwise, sign-in (verification code and Google) is refused for any other email, and every authenticated API request from any other account returns 403 with code `access_not_allowed`. This covers browser sessions, personal access tokens, daemon tokens, and agent task tokens. A browser that is already signed in is signed out and told the account is not allowed.
+- Bound IM channel messages and Slack slash commands from excluded accounts are refused before creating chats, issues, or agent runs. Queued tasks originated by an excluded account are failed when a daemon picks them up, before they start.
+- WebSocket connections are refused too: a handshake authenticated by the session cookie gets 403, and a client that authenticates in its first message gets an error message and the connection is closed.
+- Unlike `ALLOWED_EMAILS` / `ALLOWED_EMAIL_DOMAINS`, it applies to existing accounts too, and an invitation does not bypass it. Removing someone from the list cuts off their API access after a restart. File-download cookies (CloudFront signed cookies, when configured) that were already issued stay valid until they expire.
+- `*@example.com` does not match subdomains such as `dev.example.com`; list them separately. Internationalized domains must be written in their ASCII form (`xn--...`).
+- A malformed entry (for example `example.com` without `*@`, or a domain containing a space) stops the backend from starting.
 
 ### File Storage (Optional)
 
@@ -98,8 +137,16 @@ use S3-compatible object storage instead.
 
 | Variable | Description |
 |----------|-------------|
-| `LOCAL_UPLOAD_DIR` | Directory attachments are written to (default: `./data/uploads`). The default is **relative to the backend's working directory** — `/app` in the bundled image, where the compose file mounts the `backend_uploads` volume. When running the binary manually it resolves against whatever directory you launched from, so set an absolute path; otherwise uploads land somewhere new each time the launch directory changes, and existing `attachment` rows point at files the server no longer looks for |
+| `LOCAL_UPLOAD_DIR` | Directory attachments are written to (default: `./data/uploads`). The default is **relative to the backend's working directory** — `/app` in the bundled image, where the compose file mounts the `backend_uploads` volume. The compose file does not pass this variable, so its uploads always stay on that volume; to move them, change the volume mount in a compose override. When running the binary manually it resolves against whatever directory you launched from, so set an absolute path; otherwise uploads land somewhere new each time the launch directory changes, and existing `attachment` rows point at files the server no longer looks for |
 | `LOCAL_UPLOAD_BASE_URL` | Optional absolute base for attachment URLs (e.g. `http://localhost:8080`). Leave empty to store `/uploads/...` paths that stay relative to the API origin |
+
+Uploads support files up to **100 MiB**. The backend allows an additional
+1 MiB for multipart boundaries and metadata, and returns HTTP 413 for oversized
+files or requests. The web upload route streams the body to the backend, so
+Next Proxy's body-buffer limit does not truncate uploads, including requests
+without `Content-Length`. If you deploy your own reverse proxy or ingress,
+allow request bodies of at least **101 MiB** there too. The upload limit is fixed;
+no upload-size environment variable is supported.
 
 #### S3 / CloudFront
 
@@ -158,6 +205,7 @@ If the frontend and backend are served from different hostnames, `COOKIE_DOMAIN`
 | `METRICS_ADDR` | empty | Optional Prometheus metrics listener, for example `127.0.0.1:9090` |
 | `FRONTEND_PORT` | `3000` | Frontend port. Host port in Compose; the container always listens on `3000` internally. |
 | `CORS_ALLOWED_ORIGINS` | Value of `FRONTEND_ORIGIN` | Comma-separated list of allowed origins. Governs **both** the HTTP CORS allowlist **and** the WebSocket `Origin` check. A browser origin that isn't listed here (and isn't `localhost`) has its real-time WebSocket upgrade rejected with `403`, so live updates stop working until a manual refresh. |
+| `ALLOW_PRIVATE_CLI_CALLBACK` | `false` | Set to `true` on self-hosted LAN deployments to allow strictly parsed RFC 1918 IPv4 addresses (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`) as browser CLI login callback hosts in addition to loopback (`localhost`, `127.0.0.1`, `[::1]`). Read by the web UI from `/api/config` at runtime (backend restart required, no web rebuild). |
 | `LOG_LEVEL` | `info` | Log level: `debug`, `info`, `warn`, `error` |
 
 > **Which source wins depends on the entry point**, and only the alias order above
@@ -176,6 +224,231 @@ fallback: Next uses `PORT` for its own frontend listener before it evaluates the
 rewrite configuration. Its backend fallback therefore accepts
 `BACKEND_PORT` → `API_PORT` → `SERVER_PORT` → `8080`, while an explicit
 `REMOTE_API_URL` or `NEXT_PUBLIC_API_URL` still takes priority.
+
+### Feature Flags (Optional)
+
+Some features are switched with `FF_<FLAG_KEY>` variables: `true`, `false` (or `on` / `off`), a percent rollout like `25%`, or a variant name.
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `FF_LOCAL_SEARCH_INDEX` | on | Web and Desktop keep a local search index per workspace. Set `off` to make clients search through the server again. |
+| `FF_DASHBOARD_HISTORY_365D` | on | The 365-day range on the Analytics page. Set `off` if year-long dashboard queries are too slow for your database. |
+
+With Docker Compose, set them in `.env` and run `make selfhost` (or `docker compose -f docker-compose.selfhost.yml up -d`) again. `docker-compose.selfhost.yml` passes only the flags listed above, and only when they are set, so leave a flag out of `.env` to keep its default: a flag set to an empty value is off.
+
+With Helm, list flags by key under `backend.config.featureFlags`; each becomes `FF_<KEY>` in the backend ConfigMap, and the backend restarts when they change:
+
+```yaml
+backend:
+  config:
+    featureFlags:
+      local_search_index: false
+```
+
+### Live Doc Co-editing (Optional)
+
+Docs work without it: every edit saves through the API. The `collab` service adds live co-editing, where everyone in a doc sees each other's cursors and changes as they type, and the editor shows **Live**. Editors never connect to it directly. They open a WebSocket to `/collab` on the backend, the same way they reach `/ws`, and the backend forwards it.
+
+| Variable | Service | Description |
+|----------|---------|-------------|
+| `COLLAB_SECRET` | backend, collab | Shared secret that signs editor tickets and authenticates the backend and collab to each other. Generate with `openssl rand -hex 32`. In `docker-compose.selfhost.yml`, setting it is also what points the backend at the collab service. |
+| `COMPOSE_PROFILES` | Compose | Add `collab` to start the collab service (`COMPOSE_PROFILES=collab`). |
+| `COLLAB_INTERNAL_URL` | backend | Where the backend reaches collab. Compose derives `http://collab:8095` from `COLLAB_SECRET`; set it only when collab runs elsewhere. Live editing is off whenever this or `COLLAB_SECRET` is empty. |
+| `COLLAB_CALLBACK_ADDR` | backend | Listen address of the backend's collab callbacks, where collab loads and stores docs (default `:8096`). It is separate from the public port so that no reverse proxy or published port reaches it: anyone who can call it with the secret reads and writes every workspace's docs. The public port answers these paths with 403. |
+| `MULTICA_API_URL` | collab | Where collab reaches those callbacks. Compose sets `http://backend:8096`. |
+| `COLLAB_MAX_SOCKETS_PER_CLIENT` | backend | Live editing WebSockets one client IP may hold open through `/collab` (default 100; one per tab). Uses the same `RATE_LIMIT_TRUSTED_PROXIES` as the rate limiters to find the client IP behind a proxy. |
+| `COLLAB_MAX_CONNECTIONS_PER_ACTOR`, `COLLAB_MAX_DOCUMENTS_PER_WORKSPACE` | collab | Live connections one person or agent may hold (default 100), and docs one workspace may keep open at once (default 500). Past either, new joins fall back to saving through the API. |
+| `COLLAB_MAX_HEAP_RATIO` | collab | Share of the Node heap limit past which collab loads no further docs (default 0.8). Set the heap limit below the container's memory limit with `NODE_OPTIONS=--max-old-space-size=<MB>`. |
+| `COLLAB_MAX_MESSAGE_BYTES` | collab | Largest WebSocket message accepted, before authentication too (default 8 MiB). |
+| `MULTICA_CDN_DOMAIN` | collab | Must equal the CDN domain the backend reports, so links to uploaded files become the same nodes the editor makes. That is `CLOUDFRONT_DOMAIN` with S3 storage, and the host of `LOCAL_UPLOAD_BASE_URL` with local uploads (empty when that is unset). Compose fills it from `CLOUDFRONT_DOMAIN`. |
+| `MULTICA_COLLAB_IMAGE` | Compose | Image repository; the tag follows `MULTICA_IMAGE_TAG`. |
+
+Turn it on with both lines in `.env`, then `make selfhost` (or `docker compose -f docker-compose.selfhost.yml up -d`):
+
+```bash
+COLLAB_SECRET=<openssl rand -hex 32>
+COMPOSE_PROFILES=collab
+```
+
+Set them together. A secret with no running collab service leaves every editor waiting 8 seconds before it falls back to saving through the API. Run exactly one collab instance: each open doc lives in that one process's memory. Use a secret of its own for every deployment, and rotate it (restarting backend and collab together) whenever it may have leaked. Keep the collab service and the backend's callback port (`COLLAB_CALLBACK_ADDR`) off any network other than the one they share; the Helm chart can enforce that with `collab.networkPolicy.enabled`. A reverse proxy needs a `/collab` route next to `/ws` (see [Reverse Proxy](#reverse-proxy)).
+
+### Private CA Certificates (Optional)
+
+The backend checks the TLS certificates of the HTTPS services it calls against
+the system trust store in its image. A service whose certificate comes from an
+internal CA — for example a [self-hosted Gitea, Forgejo, or GitLab](https://multica.ai/docs/vcs-integration)
+— fails until the backend trusts that CA. Connecting such a Git provider reports
+that its certificate is signed by a certificate authority the server does not
+trust.
+
+Add the CA to the backend's trust store rather than turning verification off.
+The backend is a Go program: on Linux it loads the system certificate bundle
+plus every PEM file in the directories listed in `SSL_CERT_DIR`. Mount the CA
+into its own read-only directory and list it after the system directory:
+
+```
+SSL_CERT_DIR=/etc/ssl/certs:/etc/multica/ca-certs
+```
+
+**Kubernetes (Helm):** create a ConfigMap whose keys are PEM files, then point
+`backend.extraCACerts.configMap` at it. The chart mounts it at
+`/etc/multica/ca-certs` and sets `SSL_CERT_DIR` as above.
+
+```bash
+kubectl -n multica create configmap multica-extra-ca --from-file=internal-ca.crt
+helm upgrade multica oci://ghcr.io/multica-ai/charts/multica \
+  --version <chart-version> -n multica --reuse-values \
+  --set backend.extraCACerts.configMap=multica-extra-ca
+```
+
+**Docker Compose:** put the PEM files in a directory next to
+`docker-compose.selfhost.yml` (here `./ca-certs`) and add an override file,
+`docker-compose.ca.yml`:
+
+```yaml
+services:
+  backend:
+    environment:
+      SSL_CERT_DIR: /etc/ssl/certs:/etc/multica/ca-certs
+    volumes:
+      - ./ca-certs:/etc/multica/ca-certs:ro
+```
+
+```bash
+docker compose -f docker-compose.selfhost.yml -f docker-compose.ca.yml up -d backend
+```
+
+Pass both files every time you run a command that recreates the backend. A
+command with only `docker-compose.selfhost.yml`, such as `make selfhost`,
+recreates the backend without the CA.
+
+Things to know:
+
+- **The backend reads the CA only when it starts.** After you add or replace a
+  CA file, restart the backend: `kubectl -n multica rollout restart deploy/multica-backend`,
+  or `docker compose -f docker-compose.selfhost.yml -f docker-compose.ca.yml restart backend`.
+  With Compose, `up -d` is not enough here: the container's configuration has
+  not changed, so Compose keeps the running container. With Helm, a
+  `helm upgrade` also restarts the backend when the ConfigMap has changed.
+- **The CA applies to the whole backend process**, not only the Git provider
+  integration: every outbound TLS client in the backend that uses the system
+  trust store trusts it too.
+- **Daemons get the CA for git too.** Daemons clone and fetch workspace
+  repositories with the `git` installed on their machine, which never sees the
+  backend's `SSL_CERT_DIR`. The backend therefore sends the certificates from
+  the directories you added to `SSL_CERT_DIR` (the system directories
+  `/etc/ssl/certs` and `/etc/pki/tls/certs` are left out) to every daemon with
+  the workspace repositories. The daemon adds them to the trust git already
+  has on its machine and records the result in each workspace repository's
+  git config, which its own clone and fetch and the git commands agents run in
+  their checkouts all read. Nothing needs to be installed on the daemon's
+  machine. Things to know about it:
+  - The trust git already has is kept. If the daemon's machine sets a general
+    `http.sslCAInfo` in its system or global git config, the certificates in
+    that file are combined with the backend's; otherwise the system CA bundle
+    is. The daemon writes the combination to a file of its own and does not
+    change the system trust store or that git config.
+  - Narrower settings on the daemon's machine win and are not combined: an
+    `http.<url>.sslCAInfo` for a host, an `http.sslCAInfo` set in a
+    repository's own config, and `GIT_SSL_CAINFO`.
+  - Daemons pick up an added, replaced, or removed CA, and changes to the
+    machine's own trust, the next time they refresh the workspace
+    repositories, which happens before every checkout; they do not need a
+    restart. The backend still does. Checkouts created while a CA was
+    present keep working after it is removed.
+  - Within those repositories, git trusts the backend's CAs for every host,
+    not only the one that needs them.
+  - Daemons on Windows do not apply it: Git for Windows verifies certificates
+    against the Windows certificate store by default, so add the CA there.
+- **Only the trust problem is fixed.** An expired certificate, or one that does
+  not cover the host name in the URL, is still rejected; fix the certificate
+  itself.
+
+### Agent Secret Encryption
+
+Agent environment variables, custom launch arguments and MCP server configs
+often hold API keys. By default they are stored as plain JSON and the backend
+logs a warning at startup.
+
+To store them encrypted (AES-256-GCM), the backend needs AWS KMS: data keys
+live in the `data_encryption_key` table wrapped by a KMS key, and the backend
+unwraps them with `kms:Decrypt`. Set `MULTICA_DATA_KEY_KMS_KEY_ID` to the KMS
+key ARN, add a data key to the table, then encrypt the settings that already
+exist:
+
+```bash
+docker compose -f docker-compose.selfhost.yml exec backend ./agent_secrets encrypt
+docker compose -f docker-compose.selfhost.yml exec backend ./agent_secrets status
+```
+
+`agent_secrets` prints counts only and is safe to rerun. Once the table holds a
+key or any value is encrypted, the backend refuses to start without the KMS
+configuration. To go back to a release older than this feature, run
+`./agent_secrets decrypt` first. Adding keys, rotation and rollback are
+described in [docs/agent-secret-encryption.md](docs/agent-secret-encryption.md).
+
+### Agent custom environment variables
+
+An agent's `custom_env` reaches the AI coding tool's process on whichever runtime serves the agent. The backend checks every key on `POST /api/agents` and `PUT /api/agents/{id}/env`, and again when a daemon claims a task, so a row written straight to the database is filtered before a runtime sees it. The rule lives in `server/internal/agentconfig/custom_env.go`.
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `MULTICA_AGENT_ENV_ALLOWED_KEYS` | empty | Comma-separated exact key names and/or prefixes ending in `*` (e.g. `SLACK_WEBHOOK_URL,PROBE_*`). When set, every other key is refused. When empty, any key outside the fixed floor is accepted and the backend logs a warning at startup. |
+| `MULTICA_AGENT_ENV_ALLOWED_VALUES` | empty | Value pins: `;`-separated `KEY=VALUE\|VALUE` entries (e.g. `CLAUDE_CONFIG_DIR=/home/node/.claude-api\|/home/node/.claude-api-2`). A pinned key is accepted, on write and at claim, only when its value is byte-for-byte one of the listed values, even if the floor or the allow-list would refuse the key; any other value is refused with class `value_not_pinned`. |
+
+The fixed floor is refused whatever the allow-list says: daemon-owned names (`PATH`, `HOME`, `TMPDIR`, `MULTICA_*`, ...); keys that run code (`NODE_OPTIONS`, `LD_*`, `DYLD_*`, `PYTHON*`, `PERL5*`, `BASH_ENV`, `ENV`, `GIT_*`, `GOFLAGS`, editors, pagers, package-manager settings); config, home and data redirects (`*_HOME`, `*_CONFIG_DIR`, `XDG_*`, `KUBECONFIG`); network redirects (`*PROXY`, `*_BASE_URL`, `*_API_URL`, `*_ENDPOINT`, `*_HOST`, `OTEL_*`); TLS trust (`SSL_CERT_*`, `*_CA_BUNDLE`); credentials (`*_TOKEN`, `*_KEY`, `*_SECRET`, `*_PASSWORD`, `AWS_*`); and AI coding tool namespaces (`ANTHROPIC_*`, `CLAUDE_*`, `CODEX_*`, `OPENAI_*`, `GEMINI_*`, `HERMES_*`, `CURSOR_*`, `GH_*`, `GITHUB_*`, ...). Names must match `[A-Za-z_][A-Za-z0-9_]*`. The floor is a best effort over known classes; the allow-list is the control that does not depend on it being complete, so set it when agents on one runtime must not be able to influence another.
+
+A refused write returns `400` naming each key and its class. An allow-list entry the floor covers (`NODE_OPTIONS`, `GIT_*`, `*`) makes the backend refuse to start. Before you set or narrow the list, read each agent's keys (`multica agent env get <id>`, as a workspace owner/admin or the agent's owner) and include the ones still in use: keys outside the list are withheld from runs immediately (the backend logs `refused custom_env keys withheld from runtime` with the key names) and must be removed before that agent's env can be saved again.
+
+#### Value pins
+
+Some deployments route agents with a key the floor refuses. Pantheon's runtime, for example, sends an agent to a Claude API credits account instead of the runtime's OAuth login when the agent's `custom_env` sets `CLAUDE_CONFIG_DIR` to that account's directory. `MULTICA_AGENT_ENV_ALLOWED_VALUES` admits such a key for the exact values the operator lists and nothing else:
+
+```bash
+MULTICA_AGENT_ENV_ALLOWED_VALUES='CLAUDE_CONFIG_DIR=/home/node/.claude-api|/home/node/.claude-api-2'
+```
+
+- Values match byte for byte. The backend never normalises a path, so `/home/node/.claude-api/`, `/home/node/./.claude-api`, `/home/node/x/../.claude-api`, `/HOME/NODE/.claude-api`, `~/.claude-api` or a prefix of a listed value are all refused. The key name matches exactly too (`claude_config_dir` falls back to the floor).
+- A listed value must itself be the one canonical spelling: an empty value, surrounding whitespace, a control character, a trailing `/`, `//`, or a `.` or `..` path segment stops the backend from starting.
+- Only keys whose every floor class is a config/home/data redirect or an AI coding tool setting can be pinned. An entry for a key that runs code, redirects traffic, changes TLS trust, carries a credential, is daemon-owned or is not a valid name (`NODE_OPTIONS`, `LD_*`, `*_BASE_URL`, `*_PROXY`, `PATH`, `BASH_ENV`, `HOME`, `ANTHROPIC_API_KEY`, `OTEL_CONFIG_DIR`, ...) stops the backend from starting.
+- A pinned key does not need to be on `MULTICA_AGENT_ENV_ALLOWED_KEYS`; listing values for it is the allowance. Other keys are unaffected.
+- Pins are checked on `POST /api/agents`, on `PUT /api/agents/{id}/env` (against the merged map, so `****` keeps a stored value only if it is still pinned) and when a daemon claims a task. A stored value that is no longer pinned is withheld from the run, so remove a directory from the list only after no agent uses it.
+
+Set the pins before you deploy a backend with this rule if agents already use such a key: without them the key is refused on save and withheld at claim, and the agent runs on whatever the runtime's default is (for `CLAUDE_CONFIG_DIR`, the runtime's own login).
+
+This fork refuses `HERMES_HOME` and `CURSOR_MCP_AUTH_SOURCE` as config redirects, so the daemon's Hermes hint about setting `HERMES_HOME` in custom_env does not apply here; set it in the daemon's own environment instead.
+
+### Isolating runtimes from each other
+
+The custom_env rule limits what one key can do. Who may write the keys is decided by the credential each runtime holds. When two runtimes serve different trust zones (for example, different people's AI coding tool logins), make sure neither can write the other's agents:
+
+1. **One Multica user per runtime, with the `member` role.** Invite a dedicated user for each runtime and give it `member`, not `owner` or `admin`. `PUT /api/agents/{id}/env` admits only a workspace owner/admin or the agent's own owner, so a member PAT cannot touch agents it does not own.
+2. **One PAT per runtime, minted as that user.** Each daemon authenticates with its own user's PAT (never an owner's). Agents a runtime serves should be owned by that runtime's user: a private runtime only runs agents its owner owns, and an agent's owner can rewrite its env.
+3. **A real PostgreSQL password.** `POSTGRES_PASSWORD` defaults to `multica`. Anyone who reaches port 5432 with it can edit `agent.custom_env`, mint a PAT row for any user, or read webhook secrets directly. Generate one (`openssl rand -hex 24`), set it in `.env`, and change it in the running database with `ALTER USER multica PASSWORD '...'` before restarting the backend with the new `DATABASE_URL`.
+4. **PostgreSQL on a backend-only network.** In `docker-compose.selfhost.yml` the database shares the default compose network (`<project>_default`) with the backend. If runtimes or other untrusted containers join that network to reach the backend, give PostgreSQL its own `internal: true` network that only the backend joins, for example with a `docker-compose.override.yml`:
+
+   ```yaml
+   networks:
+     db:
+       internal: true
+   services:
+     postgres:
+       networks: [db]
+     backend:
+       networks: [default, db]
+   ```
+
+   Then confirm from a runtime container that `postgres:5432` no longer resolves or connects.
+
+#### What the server enforces per runtime
+
+With one user per runtime, the server keeps each runtime's user to its own runtimes and agents:
+
+- **Daemon routes act only for the caller's own runtimes** (upstream MUL-8154). A user credential (PAT or session JWT) on `/api/daemon/*` acts only for runtimes that same user owns: claim (single, batch and WebSocket), heartbeat, deregister, the WebSocket runtime set, the runtime result routes and every task route. Any other runtime or its tasks answer `404`. A runtime with no owner is reachable only by a daemon token for its own daemon. A daemon token (`mdt_`) is bound to its daemon id and to the runtime's owner. Without this, member A's PAT could claim member B's queued tasks: the claim hands over B's prompt and allow-listed `custom_env`, and mints a task token bound to B.
+- **A daemon_id cannot be taken over.** Registering with a `daemon_id` whose runtimes another user owns (or that has ownerless rows) returns `403`, and the owner stays the same. `legacy_daemon_ids` fold in only runtimes the caller already owns. The owner of a runtime re-registering its own `daemon_id` (a reconnect) works as before.
+- **A task token never manages an agent** (this fork). A request made with an agent's `mat_` task token can't update (`instructions`, `runtime_id`, model, ...), archive, restore, relabel or reassign skills on any agent, its own included. It gets `403`. Upstream already refuses `custom_args`, `mcp_config`, `custom_env` and MCP library assignments from agent runs. People keep their powers: in the UI or CLI, an agent's owner can still edit it, and a workspace owner or admin can still edit any agent.
+
+**Until each runtime has its own user, this separates nothing.** If two runtimes register with the same PAT, both are owned by that one user. Every owner check then passes for both runtimes, and a task token from either can still be used on the other's agents through the same user. The protection takes effect only after the split in steps 1 and 2: give each runtime its own member user and PAT, move each runtime's agents to its user, and re-register each daemon with its own PAT. Do this in one drained window, because a private runtime runs only agents its owner owns. Re-registering a `daemon_id` under a different user is now refused. So when you split a runtime that was registered by the shared user, give it a new `daemon_id` (delete `~/.multica/daemon.id` in that runtime before it starts with the new PAT), or have a workspace owner or admin delete the old runtime row first, and then move its agents to the new runtime.
 
 ### WeCom frame tracing
 
@@ -213,6 +486,18 @@ These are configured on each user's machine, not on the server:
 | `MULTICA_DAEMON_WS_CLAIM_POLL_INTERVAL` | `3m` | Upper bound for healthy WebSocket claim safety polls, configured independently of `MULTICA_DAEMON_POLL_INTERVAL`; downward jitter keeps normal polls at `2m30s`–`2m45s`, while old servers and uncertain claims retain the ordinary poll interval |
 | `MULTICA_DAEMON_HEARTBEAT_INTERVAL` | `15s` | Heartbeat frequency |
 
+Browser login callbacks accept only loopback hosts (`localhost`, `127.0.0.1`,
+`[::1]`) by default. For a browser on another LAN machine, enable
+`ALLOW_PRIVATE_CLI_CALLBACK=true` on the backend (so the web app also accepts
+strictly parsed RFC 1918 IPv4 literals) and run
+`multica login --callback-host <CLI-machine-LAN-IPv4>`. If route detection
+selects an unsupported virtual-adapter address (for example `198.18.0.1`), login
+stops before opening the browser. When the browser and CLI run on the same
+machine, retry with `multica login --callback-host 127.0.0.1`; SSH-only machines
+can use token login (`multica login --token`) or the printed SSH tunnel
+instructions. The login page reports invalid callback links instead of treating
+them as ordinary web sign-ins.
+
 Agent-specific overrides:
 
 | Variable | Description |
@@ -228,7 +513,7 @@ Agent-specific overrides:
 | `MULTICA_CODEARTS_PATH` | Custom path to the `codearts` launcher or binary |
 | `MULTICA_CODEARTS_MODEL` | Override the CodeArts model used |
 | `MULTICA_OPENCLAW_PATH` | Custom path to the `openclaw` binary |
-| `MULTICA_OPENCLAW_MODEL` | Override the OpenClaw model used |
+| `MULTICA_OPENCLAW_MODEL` | Select the registered OpenClaw agent ID used by default; the agent's `runtime_config.model_override` persistently overrides its underlying model for all newly claimed runs until changed or cleared |
 | `MULTICA_OPENCLAW_CLI_TIMEOUT` | Deadline for each `openclaw config ...` call during task preparation (default 30s; accepts `45s` or `45`). Raise it when the local CLI is slow to start; the daemon also reads it from `backends.openclaw.cli_timeout` in the CLI config |
 | `MULTICA_HERMES_PATH` | Custom path to the `hermes` binary |
 | `MULTICA_HERMES_MODEL` | Override the Hermes model used |
@@ -363,7 +648,7 @@ If you are upgrading from a binary that pre-dates MUL-2957 (or the auto-hook fai
 
 If you prefer to build and run services manually:
 
-**Prerequisites:** Go 1.26.6, Node.js 22, pnpm 10.28.2, PostgreSQL 17 — a stock install is enough, see [Database Setup](#database-setup).
+**Prerequisites:** Go 1.26.9, Node.js 22, pnpm 10.28.2, PostgreSQL 17 — a stock install is enough, see [Database Setup](#database-setup).
 
 ```bash
 # Start your PostgreSQL (or use: docker compose up -d postgres)
@@ -400,7 +685,7 @@ In production, put a reverse proxy in front of both the backend and frontend to 
 ```
 multica.example.com {
     # WebSocket route — must come before the catch-all
-    @multica_ws path /ws /ws/*
+    @multica_ws path /ws /ws/* /collab
     handle @multica_ws {
         reverse_proxy localhost:8080 {
             flush_interval -1
@@ -422,7 +707,7 @@ app.example.com {
 }
 
 api.example.com {
-    @multica_ws path /ws /ws/*
+    @multica_ws path /ws /ws/* /collab
     handle @multica_ws {
         reverse_proxy localhost:8080 {
             flush_interval -1
@@ -433,7 +718,7 @@ api.example.com {
 }
 ```
 
-Two non-obvious bits inside the `/ws` block are worth calling out — both are common reasons real-time updates "stop working" on a Caddy-fronted self-host:
+Two non-obvious bits inside the `/ws` block are worth calling out — both are common reasons real-time updates "stop working" on a Caddy-fronted self-host. `/collab` is the WebSocket for [live doc co-editing](#live-doc-co-editing-optional) and needs the same treatment; it is harmless when collab is off:
 
 - **`path /ws /ws/*` (not `/ws*`)** — bare `handle /ws` is an exact match, so future path variants under `/ws/` fall through to the frontend block. The obvious shortcut `handle /ws*` overcorrects in the other direction: Caddy's `*` is a glob without a path-segment boundary, so it would also catch unrelated paths like `/ws-foo`, which is a legitimate workspace URL (only the exact slug `ws` is reserved). Listing `/ws` and `/ws/*` explicitly covers both real cases without overreach.
 - **`flush_interval -1`** — disables response buffering so WebSocket frames are forwarded as soon as they arrive. Without it, frames can sit behind Caddy's default flush window, which looks like delayed comments, missing typing indicators, or "comments only appear after a page refresh."
@@ -483,6 +768,16 @@ server {
         proxy_set_header Host $host;
         proxy_read_timeout 86400;
     }
+
+    # Live doc co-editing (same WebSocket settings)
+    location /collab {
+        proxy_pass http://localhost:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_read_timeout 86400;
+    }
 }
 ```
 
@@ -500,7 +795,7 @@ NEXT_PUBLIC_API_URL=https://api.example.com
 NEXT_PUBLIC_WS_URL=wss://api.example.com/ws
 ```
 
-> **`NEXT_PUBLIC_API_URL` and `REMOTE_API_URL` take the backend's origin — scheme + host (+ port) — and no path.** Write `https://api.example.com`, never `https://api.example.com/api`. The browser client appends its own prefixes, so a path is doubled: requests go to `/api/api/...` and every avatar, image and attachment resolves under `<your-path>/uploads/...`, which the backend does not serve — the app loads but data calls and images 404. A trailing `/api` is now stripped defensively, but any other path is kept, because a reverse proxy may legitimately mount the whole backend under a prefix.
+> **`NEXT_PUBLIC_API_URL` and `REMOTE_API_URL` take the backend's origin — scheme + host (+ port) — and no path.** Write `https://api.example.com`, never `https://api.example.com/api`. The browser client appends its own prefixes, so an `/api` suffix is doubled: requests go to `/api/api/...` instead of the backend's `/api/...` endpoints, breaking data calls and avatar loads. A trailing `/api` is now stripped defensively, but any other path is kept, because a reverse proxy may legitimately mount the whole backend under a prefix.
 >
 > This bites on upgrade: before v0.4.10 `NEXT_PUBLIC_API_URL` was inert in the published images, so a wrong value sat in `.env` doing nothing. v0.4.10 wired it through, and the stale value took effect. If you upgraded and the UI loads but nothing else does, check this variable first, then recreate the frontend container (`docker compose ... up -d --force-recreate frontend`) so the new value is picked up.
 
@@ -530,14 +825,24 @@ COOKIE_DOMAIN=                       # empty: cookies are host-only on app.examp
 # Frontend
 NEXT_PUBLIC_API_URL=                 # empty: the client uses relative /api paths on the page origin
 NEXT_PUBLIC_WS_URL=                  # empty
-REMOTE_API_URL=http://backend:8080   # target the Next.js rewrites proxy /v1, /api, /auth and /uploads to
+REMOTE_API_URL=http://backend:8080   # upstream for /v1, /api, /auth and /health
 ```
 
-Serve everything from the single `app.example.com` vhost. HTTP works out of the box, because Next.js rewrites forward `/v1`, `/api`, `/auth` and `/uploads` to `REMOTE_API_URL`. WebSockets do **not** go through those rewrites, so add a `/ws` block to the frontend vhost that reaches the backend directly:
+Serve everything from the single `app.example.com` vhost. HTTP works out of the box, because the frontend forwards `/v1`, `/api`, `/auth` and `/health` to `REMOTE_API_URL`. WebSockets do **not** go through those rewrites, so add a block for `/ws` and `/collab` to the frontend vhost that reaches the backend directly:
 
 ```nginx
 # Add to the app.example.com server block above
 location /ws {
+    proxy_pass http://localhost:8080;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_set_header Host $host;
+    proxy_read_timeout 86400;
+}
+
+# Live doc co-editing (same WebSocket settings)
+location /collab {
     proxy_pass http://localhost:8080;
     proxy_http_version 1.1;
     proxy_set_header Upgrade $http_upgrade;
@@ -569,7 +874,7 @@ docker compose -f docker-compose.selfhost.yml up -d
 
 ### WebSocket for LAN / Non-localhost Access
 
-HTTP requests (Plugin API, issues, comments, uploads) work on LAN out of the box — Next.js rewrites proxy `/v1`, `/api`, `/auth`, and `/uploads` to the backend. **WebSockets do not**: Next.js rewrites only forward HTTP requests, not the `Upgrade` handshake a WebSocket needs. If you open the app on `http://<lan-ip>:3000`, real-time features (chat streaming, live issue updates, notifications) will fail to connect until you do one of the following:
+HTTP requests (issues, comments, file uploads) work on LAN out of the box — the frontend forwards `/api`, `/auth`, and `/health` to the backend. **WebSockets do not**: Next.js rewrites only forward HTTP requests, not the `Upgrade` handshake a WebSocket needs. If you open the app on `http://<lan-ip>:3000`, real-time features (chat streaming, live issue updates, notifications) will fail to connect until you do one of the following:
 
 1. **Put a reverse proxy in front of the stack (recommended).** Nginx or Caddy terminates the WebSocket upgrade and forwards it to the backend on port 8080. See the [Reverse Proxy](#reverse-proxy) section above — the Nginx example already includes a `location /ws { ... }` block with the correct `Upgrade` / `Connection` headers. Once a proxy is in place the browser connects directly through it, so no frontend rebuild is needed.
 

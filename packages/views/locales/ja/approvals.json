@@ -1,7 +1,8 @@
 {
   "page": {
     "title": "承認",
-    "tagline": "承認リクエストをレビューしてアクションしてください。"
+    "tagline": "承認リクエストをレビューしてアクションしてください。",
+    "pending_count": "承認待ち {{n}} 件"
   },
   "tabs": {
     "pending": "承認待ち",
@@ -27,7 +28,7 @@
     "approver_label": "あなたの名前",
     "approver_placeholder": "名前を入力してください",
     "note_label": "メモ（任意）",
-    "note_placeholder": "理由やコンテキスト…",
+    "note_placeholder": "理由やコンテキスト...",
     "confirm_approve": "承認",
     "confirm_reject": "拒否",
     "cancel": "キャンセル"
@@ -49,5 +50,13 @@
   },
   "badge": {
     "pending": "承認待ち"
+  },
+  "relative_time": {
+    "just_now": "たった今",
+    "minutes_ago": "{{n}} 分前",
+    "hours_ago": "{{n}} 時間前"
+  },
+  "votes": {
+    "hard_veto": "強制拒否"
   }
 }

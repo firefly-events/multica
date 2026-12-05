@@ -1,7 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { CheckCircle, Clock, ShieldCheck, XCircle } from "lucide-react";
+import {
+  CheckCircle2 as CheckCircle,
+  Clock,
+  ShieldCheck,
+  XCircle,
+} from "@multica/ui/icons";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@multica/ui/components/ui/button";
 import { Badge } from "@multica/ui/components/ui/badge";
@@ -105,19 +110,29 @@ function ModeLabel({ mode }: { mode: Mode }) {
 }
 
 function RelativeTime({ iso }: { iso: string }) {
+  const { t } = useT("approvals");
   const date = new Date(iso);
   const now = Date.now();
   const diffMs = now - date.getTime();
   const diffMin = Math.floor(diffMs / 60_000);
-  if (diffMin < 1) return <span className="text-xs text-muted-foreground">just now</span>;
+  if (diffMin < 1)
+    return (
+      <span className="text-xs text-muted-foreground">
+        {t(($) => $.relative_time.just_now)}
+      </span>
+    );
   if (diffMin < 60)
     return (
-      <span className="text-xs text-muted-foreground">{diffMin}m ago</span>
+      <span className="text-xs text-muted-foreground">
+        {t(($) => $.relative_time.minutes_ago, { n: diffMin })}
+      </span>
     );
   const diffH = Math.floor(diffMin / 60);
   if (diffH < 24)
     return (
-      <span className="text-xs text-muted-foreground">{diffH}h ago</span>
+      <span className="text-xs text-muted-foreground">
+        {t(($) => $.relative_time.hours_ago, { n: diffH })}
+      </span>
     );
   return (
     <span className="text-xs text-muted-foreground">
@@ -466,7 +481,7 @@ function HistoryTab() {
                     </span>
                     {v.hardVeto && (
                       <Badge variant="destructive" className="text-[9px] px-1">
-                        hard-veto
+                        {t(($) => $.votes.hard_veto)}
                       </Badge>
                     )}
                     {v.reasoning && (
@@ -552,7 +567,7 @@ export function ApprovalsPage() {
           <h1 className="text-sm font-medium">{t(($) => $.page.title)}</h1>
           {pendingCount !== null && pendingCount > 0 && (
             <span className="font-mono text-xs tabular-nums text-muted-foreground">
-              {pendingCount} pending
+              {t(($) => $.page.pending_count, { n: pendingCount })}
             </span>
           )}
         </div>

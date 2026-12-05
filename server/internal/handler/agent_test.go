@@ -279,7 +279,7 @@ func TestListWorkspaceWorkingAgents(t *testing.T) {
 	// Insert source issues directly: this test is about the working-agent
 	// projection, so it must not inherit unrelated CreateIssue validation or
 	// side effects. The fixtures cover every direct My Issues relation plus
-	// all three squad-involvement branches.
+	// owned-leader squads (included) and non-leader squad memberships (excluded).
 	insertedIssueIDs := make([]string, 0, 6)
 	insertIssue := func(
 		title, creatorType, creatorID string,
@@ -457,25 +457,21 @@ func TestListWorkspaceWorkingAgents(t *testing.T) {
 		{
 			name:      "mine defaults to any",
 			query:     "?type=issue&scope=mine",
-			wantCount: 5,
+			wantCount: 3,
 			wantIssueIDs: []string{
 				assignedIssueID,
 				ownedAgentIssueID,
-				directMemberSquadIssueID,
 				ownedLeaderSquadIssueID,
-				ownedMemberSquadIssueID,
 			},
 		},
 		{
 			name:      "mine any",
 			query:     "?type=issue&scope=mine&relation=any",
-			wantCount: 5,
+			wantCount: 3,
 			wantIssueIDs: []string{
 				assignedIssueID,
 				ownedAgentIssueID,
-				directMemberSquadIssueID,
 				ownedLeaderSquadIssueID,
-				ownedMemberSquadIssueID,
 			},
 		},
 		{
@@ -493,12 +489,10 @@ func TestListWorkspaceWorkingAgents(t *testing.T) {
 		{
 			name:      "mine involved",
 			query:     "?type=issue&scope=mine&relation=involved",
-			wantCount: 4,
+			wantCount: 2,
 			wantIssueIDs: []string{
 				ownedAgentIssueID,
-				directMemberSquadIssueID,
 				ownedLeaderSquadIssueID,
-				ownedMemberSquadIssueID,
 			},
 		},
 	} {
@@ -566,6 +560,9 @@ func TestListWorkspaceWorkingAgentsRejectsInvalidFilters(t *testing.T) {
 		"/api/working-agents?type=issue&parent=not-a-uuid",
 		"/api/working-agents?type=chat&parent=00000000-0000-0000-0000-000000000000",
 		"/api/working-agents?type=issue&scope=mine&parent=00000000-0000-0000-0000-000000000000",
+		"/api/working-agents?type=issue&project=not-a-uuid",
+		"/api/working-agents?type=chat&project=00000000-0000-0000-0000-000000000000",
+		"/api/working-agents?type=issue&parent=00000000-0000-0000-0000-000000000000&project=00000000-0000-0000-0000-000000000000",
 	} {
 		t.Run(path, func(t *testing.T) {
 			w := httptest.NewRecorder()
@@ -700,6 +697,36 @@ func TestListWorkspaceWorkingAgentsParentScope(t *testing.T) {
 		}
 		if _, ok := byID[siblingAgentID]; ok {
 			t.Errorf("childless issue must not return the sibling agent")
+		}
+	})
+
+	t.Run("project narrows to the project's issues", func(t *testing.T) {
+		var projectID string
+		if err := testPool.QueryRow(ctx, `
+			INSERT INTO project (workspace_id, title) VALUES ($1, 'working-agents-project')
+			RETURNING id
+		`, testWorkspaceID).Scan(&projectID); err != nil {
+			t.Fatalf("insert project: %v", err)
+		}
+		t.Cleanup(func() {
+			testPool.Exec(ctx, `UPDATE issue SET project_id = NULL WHERE project_id = $1`, projectID)
+			testPool.Exec(ctx, `DELETE FROM project WHERE id = $1`, projectID)
+		})
+		if _, err := testPool.Exec(ctx, `UPDATE issue SET project_id = $1 WHERE id = $2`, projectID, firstChildID); err != nil {
+			t.Fatalf("move issue into project: %v", err)
+		}
+
+		byID := read(t, "?type=issue&project="+projectID)
+
+		child, ok := byID[childAgentID]
+		if !ok {
+			t.Fatalf("agent running on the project's issue was not returned")
+		}
+		if child.RunningTaskCount != 1 || len(child.IssueIDs) != 1 || child.IssueIDs[0] != firstChildID {
+			t.Errorf("got %d running on %v, want 1 on [%s]", child.RunningTaskCount, child.IssueIDs, firstChildID)
+		}
+		if _, ok := byID[siblingAgentID]; ok {
+			t.Errorf("agent running outside the project must not be returned")
 		}
 	})
 
@@ -1374,14 +1401,24 @@ func TestUpdateAgent_RedactsMcpConfigForAgentActor(t *testing.T) {
 		"description": desc,
 	})
 	req = withURLParam(req, "id", target)
-	// Simulate a task-token-authenticated agent request. The auth
-	// middleware would normally set these; we mimic both the modern
-	// path (X-Actor-Source) and the legacy header pair so the test is
-	// resilient to either resolveActor branch.
-	req.Header.Set("X-Actor-Source", "task_token")
+	// A task-token request (X-Actor-Source=task_token, which the auth
+	// middleware sets for mat_) can no longer mutate any agent at all:
+	// canManageAgent refuses it before the response is built.
+	ttReq := req.Clone(req.Context())
+	ttReq.Header.Set("X-Actor-Source", "task_token")
+	ttReq.Header.Set("X-Agent-ID", caller)
+	ttReq.Header.Set("X-Task-ID", taskID)
+	w := httptest.NewRecorder()
+	testHandler.UpdateAgent(w, ttReq)
+	if w.Code != http.StatusForbidden {
+		t.Fatalf("UpdateAgent with task token: expected 403, got %d: %s", w.Code, w.Body.String())
+	}
+
+	// The redaction still guards the in-process path that resolves the actor
+	// from the legacy header pair (an agent acting with its owner's PAT).
 	req.Header.Set("X-Agent-ID", caller)
 	req.Header.Set("X-Task-ID", taskID)
-	w := httptest.NewRecorder()
+	w = httptest.NewRecorder()
 	testHandler.UpdateAgent(w, req)
 	if w.Code != http.StatusOK {
 		t.Fatalf("UpdateAgent: expected 200, got %d: %s", w.Code, w.Body.String())

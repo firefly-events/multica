@@ -126,19 +126,6 @@ func countQueuedCommentTriggerTasks(t *testing.T, issueID, agentID string) int {
 	return n
 }
 
-func countCommentTriggerTasksWithStatus(t *testing.T, issueID, agentID, status string) int {
-	t.Helper()
-
-	var n int
-	if err := testPool.QueryRow(context.Background(), `
-		SELECT count(*) FROM agent_task_queue
-		WHERE issue_id = $1 AND agent_id = $2 AND status = $3
-	`, issueID, agentID, status).Scan(&n); err != nil {
-		t.Fatalf("count %s tasks: %v", status, err)
-	}
-	return n
-}
-
 func createCommentTriggerPreviewSquad(t *testing.T, name, leaderID string) string {
 	t.Helper()
 
@@ -1049,9 +1036,12 @@ func TestPreviewCommentTriggers_AllSuppressesAssigneeAndNewThreadQueuesSeparatel
 		t.Fatalf("@all preview agents = %d, want 0: %+v", got, allPreview.Agents)
 	}
 
+	// Older than the PANT-1442 coalescing window: a comment right after the
+	// assignment folds into it (run_trigger_coalesce_test.go); a later new
+	// thread still gets its own run.
 	if _, err := testPool.Exec(ctx, `
-		INSERT INTO agent_task_queue (agent_id, runtime_id, issue_id, status)
-		VALUES ($1, $2, $3, 'queued')
+		INSERT INTO agent_task_queue (agent_id, runtime_id, issue_id, status, created_at)
+		VALUES ($1, $2, $3, 'queued', now() - interval '2 minutes')
 	`, agentID, handlerTestRuntimeID(t), issueID); err != nil {
 		t.Fatalf("seed queued task: %v", err)
 	}

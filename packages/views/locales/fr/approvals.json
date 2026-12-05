@@ -1,7 +1,8 @@
 {
   "page": {
     "title": "Approbations",
-    "tagline": "Examinez et traitez les demandes d'approbation en attente."
+    "tagline": "Examinez et traitez les demandes d'approbation en attente.",
+    "pending_count": "{{n}} en attente"
   },
   "tabs": {
     "pending": "En attente",
@@ -27,7 +28,7 @@
     "approver_label": "Votre nom",
     "approver_placeholder": "Entrez votre nom",
     "note_label": "Note (facultatif)",
-    "note_placeholder": "Justification ou contexte…",
+    "note_placeholder": "Justification ou contexte...",
     "confirm_approve": "Approuver",
     "confirm_reject": "Rejeter",
     "cancel": "Annuler"
@@ -49,5 +50,13 @@
   },
   "badge": {
     "pending": "En attente"
+  },
+  "relative_time": {
+    "just_now": "à l'instant",
+    "minutes_ago": "il y a {{n}} min",
+    "hours_ago": "il y a {{n}} h"
+  },
+  "votes": {
+    "hard_veto": "veto absolu"
   }
 }

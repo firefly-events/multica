@@ -19,7 +19,7 @@ import (
 // TestGetTaskStatus_StampsHeartbeatWhileRunning covers the primary case: a
 // running task's poll advances last_heartbeat_at.
 func TestGetTaskStatus_StampsHeartbeatWhileRunning(t *testing.T) {
-	runtimeID := dbfx.Runtime(t, "DOS-1042 heartbeat runtime")
+	runtimeID := dbfx.Runtime(t, "DOS-1042 heartbeat runtime", testutil.Cols{"daemon_id": "test-daemon", "owner_id": testUserID})
 	agentID := dbfx.Agent(t, "DOS-1042 heartbeat agent", runtimeID)
 	taskID := dbfx.Task(t, agentID, testutil.Cols{
 		"runtime_id": runtimeID, "status": "running", "started_at": testutil.Raw("now()"),
@@ -52,7 +52,7 @@ func TestGetTaskStatus_StampsHeartbeatWhileRunning(t *testing.T) {
 // task's poll response is what makes the daemon interrupt the agent in the
 // first place -- it should not also look "freshly alive" server-side).
 func TestGetTaskStatus_DoesNotStampHeartbeatWhenNotRunning(t *testing.T) {
-	runtimeID := dbfx.Runtime(t, "DOS-1042 terminal runtime")
+	runtimeID := dbfx.Runtime(t, "DOS-1042 terminal runtime", testutil.Cols{"daemon_id": "test-daemon", "owner_id": testUserID})
 	agentID := dbfx.Agent(t, "DOS-1042 terminal agent", runtimeID)
 	taskID := dbfx.Task(t, agentID, testutil.Cols{
 		"runtime_id": runtimeID, "status": "completed", "completed_at": testutil.Raw("now()"),

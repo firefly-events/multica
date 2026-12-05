@@ -1,7 +1,8 @@
 {
   "page": {
     "title": "Approvals",
-    "tagline": "Review and action pending approval requests."
+    "tagline": "Review and action pending approval requests.",
+    "pending_count": "{{n}} pending"
   },
   "tabs": {
     "pending": "Pending",
@@ -27,7 +28,7 @@
     "approver_label": "Your name",
     "approver_placeholder": "Enter your name",
     "note_label": "Note (optional)",
-    "note_placeholder": "Reasoning or context…",
+    "note_placeholder": "Reasoning or context...",
     "confirm_approve": "Approve",
     "confirm_reject": "Reject",
     "cancel": "Cancel"
@@ -49,5 +50,13 @@
   },
   "badge": {
     "pending": "Pending"
+  },
+  "relative_time": {
+    "just_now": "just now",
+    "minutes_ago": "{{n}}m ago",
+    "hours_ago": "{{n}}h ago"
+  },
+  "votes": {
+    "hard_veto": "hard veto"
   }
 }

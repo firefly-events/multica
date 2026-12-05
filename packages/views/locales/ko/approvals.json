@@ -1,7 +1,8 @@
 {
   "page": {
     "title": "승인",
-    "tagline": "대기 중인 승인 요청을 검토하고 처리하세요."
+    "tagline": "대기 중인 승인 요청을 검토하고 처리하세요.",
+    "pending_count": "대기 중 {{n}}건"
   },
   "tabs": {
     "pending": "대기 중",
@@ -27,7 +28,7 @@
     "approver_label": "이름",
     "approver_placeholder": "이름을 입력하세요",
     "note_label": "메모 (선택사항)",
-    "note_placeholder": "이유 또는 컨텍스트…",
+    "note_placeholder": "이유 또는 컨텍스트...",
     "confirm_approve": "승인",
     "confirm_reject": "거부",
     "cancel": "취소"
@@ -49,5 +50,13 @@
   },
   "badge": {
     "pending": "대기 중"
+  },
+  "relative_time": {
+    "just_now": "방금",
+    "minutes_ago": "{{n}}분 전",
+    "hours_ago": "{{n}}시간 전"
+  },
+  "votes": {
+    "hard_veto": "절대 거부"
   }
 }
