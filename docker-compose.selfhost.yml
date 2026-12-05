@@ -120,6 +120,7 @@ services:
       MULTICA_DATABASE_CONNECT_TIMEOUT: ${MULTICA_DATABASE_CONNECT_TIMEOUT:-5s}
       MULTICA_SHUTDOWN_HOLD_DURATION: ${MULTICA_SHUTDOWN_HOLD_DURATION:-}
       MULTICA_RUNTIME_RECONNECT_GRACE: ${MULTICA_RUNTIME_RECONNECT_GRACE:-}
+      MULTICA_TASK_PRIORITY_AGING_PER_HOUR: ${MULTICA_TASK_PRIORITY_AGING_PER_HOUR:-}
       ALLOW_SIGNUP: ${ALLOW_SIGNUP:-true}
       ALLOWED_EMAILS: ${ALLOWED_EMAILS:-}
       ALLOWED_EMAIL_DOMAINS: ${ALLOWED_EMAIL_DOMAINS:-}
@@ -162,6 +163,15 @@ services:
       MULTICA_PLUGIN_SURFACE_ORIGIN: ${MULTICA_PLUGIN_SURFACE_ORIGIN:-}
       MULTICA_PLUGIN_API_URL: ${MULTICA_PLUGIN_API_URL:-}
       MULTICA_PLUGIN_DIR: ${MULTICA_PLUGIN_DIR:-}
+      # Feature flags. Plugins (installations, surfaces, event hooks) stay
+      # off until plugins_v1 is enabled, through either an FF_PLUGINS_V1
+      # override or a YAML rules file the container can read.
+      # FF_PLUGINS_V1 has no value on purpose: Compose then passes it only
+      # when it is set in .env or the shell. The server reads a present but
+      # empty FF_<KEY> as "off" and lets it win over the flags file, so an
+      # empty default here would silently disable a file-enabled flag.
+      FF_PLUGINS_V1:
+      MULTICA_FEATURE_FLAGS_FILE: ${MULTICA_FEATURE_FLAGS_FILE:-}
       # Optional API URL shown in self-host daemon setup commands. Set this
       # when the daemon reaches the API through a different URL than the one
       # used for public webhook URLs; otherwise MULTICA_PUBLIC_URL is used.
