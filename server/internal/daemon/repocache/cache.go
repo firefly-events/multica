@@ -853,11 +853,8 @@ type WorktreeParams struct {
 	Ref                 string // optional branch, tag, or commit to base the worktree on
 	AgentName           string // for branch naming
 	TaskID              string // for branch naming uniqueness
-	// IssueIdentifier (e.g. "MUL-123") and IssueTitle make the branch name
-	// readable: agent/<agent>/<mul-123>-<title-slug>-<task>. Empty for tasks
-	// without an issue, which keep agent/<agent>/<task>.
-	IssueIdentifier string
-	IssueTitle      string
+	IssueIdentifier     string // e.g. "MUL-123"; names the branch after the issue (see taskBranchName)
+	IssueTitle          string // slugged into the branch name after IssueIdentifier
 	CoAuthoredByEnabled bool   // install prepare-commit-msg hook for Co-authored-by trailer
 	// LockWaitTimeout bounds only the wait for another same-repository
 	// operation. Zero preserves the historical unbounded wait for internal and
