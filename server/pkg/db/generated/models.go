@@ -968,6 +968,7 @@ type Doc struct {
 	UpdatedByID   pgtype.UUID        `json:"updated_by_id"`
 	CreatedAt     pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
+	Position      pgtype.Float8      `json:"position"`
 }
 
 type DocCollabState struct {
@@ -1006,6 +1007,7 @@ type DocFolder struct {
 	CreatedByID   pgtype.UUID        `json:"created_by_id"`
 	CreatedAt     pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
+	Position      pgtype.Float8      `json:"position"`
 }
 
 type DocRevision struct {
