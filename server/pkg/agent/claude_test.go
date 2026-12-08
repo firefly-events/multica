@@ -1593,3 +1593,23 @@ func TestClaudeExecuteReportsRateLimits(t *testing.T) {
 		t.Fatal("rate_limit_event did not reach OnRateLimits")
 	}
 }
+
+func TestBuildClaudeArgsForkSessionOnlyWithResume(t *testing.T) {
+	t.Parallel()
+
+	args := buildClaudeArgs(ExecOptions{ResumeSessionID: "sess-1", ForkSession: true}, slog.Default())
+	i := slices.Index(args, "--resume")
+	if i < 0 || i+2 >= len(args) || args[i+1] != "sess-1" || args[i+2] != "--fork-session" {
+		t.Fatalf("expected --resume sess-1 --fork-session, got %v", args)
+	}
+
+	args = buildClaudeArgs(ExecOptions{ForkSession: true}, slog.Default())
+	if slices.Contains(args, "--fork-session") {
+		t.Fatalf("--fork-session without a resume id must not be passed, got %v", args)
+	}
+
+	args = buildClaudeArgs(ExecOptions{ResumeSessionID: "sess-1"}, slog.Default())
+	if slices.Contains(args, "--fork-session") {
+		t.Fatalf("a plain resume must not fork, got %v", args)
+	}
+}

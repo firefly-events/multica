@@ -841,6 +841,8 @@ func init() {
 	issueRerunTaskCmd.Flags().String("output", "json", "Output format: table or json")
 	issueRerunTaskCmd.Flags().String("issue", "", "Issue ID/key to scope short run ID prefix resolution")
 	issueRerunTaskCmd.Flags().Bool("fresh", false, "Start with a new session and working directory")
+	issueRerunTaskCmd.Flags().Bool("rescue", false, "Continue an interrupted run: resume its session with a forked transcript; fails instead of starting fresh")
+	issueRerunTaskCmd.Flags().String("rescue-branch", "", "With --rescue: branch the interrupted run pushed, named in the rescue prompt")
 	// issue cancel-task
 	issueCancelTaskCmd.Flags().String("output", "json", "Output format: table or json")
 	issueCancelTaskCmd.Flags().String("issue", "", "Issue ID/key to scope short run ID prefix resolution")
@@ -3701,8 +3703,23 @@ func runIssueRerunTask(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("resolve run: %w", err)
 	}
 	fresh, _ := cmd.Flags().GetBool("fresh")
+	rescue, _ := cmd.Flags().GetBool("rescue")
+	rescueBranch, _ := cmd.Flags().GetString("rescue-branch")
+	if rescue && fresh {
+		return fmt.Errorf("--rescue and --fresh are mutually exclusive")
+	}
+	if rescueBranch != "" && !rescue {
+		return fmt.Errorf("--rescue-branch requires --rescue")
+	}
+	body := map[string]any{"fresh": fresh}
+	if rescue {
+		body["rescue"] = true
+		if rescueBranch != "" {
+			body["rescue_branch"] = rescueBranch
+		}
+	}
 	var task map[string]any
-	if err := client.PostJSON(ctx, "/api/tasks/"+url.PathEscape(taskRef.ID)+"/rerun", map[string]any{"fresh": fresh}, &task); err != nil {
+	if err := client.PostJSON(ctx, "/api/tasks/"+url.PathEscape(taskRef.ID)+"/rerun", body, &task); err != nil {
 		return fmt.Errorf("rerun run: %w", err)
 	}
 	output, _ := cmd.Flags().GetString("output")
