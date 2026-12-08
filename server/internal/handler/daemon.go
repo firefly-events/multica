@@ -3916,6 +3916,14 @@ func (h *Handler) buildClaimedTaskResponse(r *http.Request, task *db.AgentTaskQu
 		}
 
 		// Resolve the prior agent session / workdir to resume.
+		rescue, rescueBranch := service.IsRescueRerun(*task)
+		if rescue {
+			resp.RescueMode = true
+			resp.RescueBranch = rescueBranch
+		}
+		if rescue && !task.RerunOfTaskID.Valid {
+			resp.RescueUnavailableReason = "rescue run has no source run"
+		}
 		if task.RerunOfTaskID.Valid && !service.IsFreshRerun(*task) {
 			// Manual retry: resume precisely from the source task the user
 			// clicked, NOT the most-recent (agent, issue) row — a parallel task
@@ -3950,7 +3958,27 @@ func (h *Handler) buildClaimedTaskResponse(r *http.Request, task *db.AgentTaskQu
 					// agent rather than letting it assume continuity.
 					resp.PriorSessionResumeUnavailable = true
 				}
-				if !service.ResumeUnsafeFailure(src.FailureReason.String, src.Error.String) &&
+				// A rescue (PANT-1232) resumes the source session even when the
+				// source ran on another runtime: the daemon checks that the
+				// transcript is actually in its session store and fails the
+				// run if it is not, which is a stronger test than the runtime
+				// id. Poisoned and retired sessions stay refused — resuming
+				// them would replay the failure — and become rescue failures.
+				resumeUnsafe := service.ResumeUnsafeFailure(src.FailureReason.String, src.Error.String)
+				if rescue {
+					switch {
+					case !src.SessionID.Valid || src.SessionID.String == "":
+						resp.RescueUnavailableReason = "source run recorded no agent session"
+					case sourceSessionRetired:
+						resp.RescueUnavailableReason = "source session was retired by a later run"
+					case resumeUnsafe:
+						resp.RescueUnavailableReason = "source run failed in a way that makes its session unsafe to resume (" + src.FailureReason.String + ")"
+					default:
+						resp.PriorSessionID = src.SessionID.String
+						resumedRunStartedAt = src.StartedAt
+						resumeAnchor = newResumedRunAnchor(src.Status, src.StartedAt, src.IssueSnapshot)
+					}
+				} else if !resumeUnsafe &&
 					src.SessionID.Valid && src.RuntimeID == task.RuntimeID && !sourceSessionRetired {
 					resp.PriorSessionID = src.SessionID.String
 					resumedRunStartedAt = src.StartedAt
@@ -3976,6 +4004,11 @@ func (h *Handler) buildClaimedTaskResponse(r *http.Request, task *db.AgentTaskQu
 					"source_issue_id", uuidToString(src.IssueID),
 				)
 				resp.PriorSessionResumeUnavailable = true
+				if rescue {
+					resp.RescueUnavailableReason = "rescue source belongs to another agent or scope"
+				}
+			} else if rescue {
+				resp.RescueUnavailableReason = "rescue source run could not be loaded"
 			}
 		} else if !task.ForceFreshSession {
 			// Non-rerun follow-up on the same issue: resume the most recent
