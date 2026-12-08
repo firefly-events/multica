@@ -3916,13 +3916,14 @@ func (h *Handler) buildClaimedTaskResponse(r *http.Request, task *db.AgentTaskQu
 		}
 
 		// Resolve the prior agent session / workdir to resume.
+		// Rescue applies only to the rerun row itself. An automatic retry of a
+		// rescue run copies its context but not rerun_of_task_id; it continues
+		// the rescue run's own (already forked) session like any other retry.
 		rescue, rescueBranch := service.IsRescueRerun(*task)
+		rescue = rescue && task.RerunOfTaskID.Valid
 		if rescue {
 			resp.RescueMode = true
 			resp.RescueBranch = rescueBranch
-		}
-		if rescue && !task.RerunOfTaskID.Valid {
-			resp.RescueUnavailableReason = "rescue run has no source run"
 		}
 		if task.RerunOfTaskID.Valid && !service.IsFreshRerun(*task) {
 			// Manual retry: resume precisely from the source task the user

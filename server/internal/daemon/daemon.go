@@ -9354,12 +9354,32 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 	// allowed custom_env (and Qoder's custom_args); taskMulticaEnvironment below
 	// does not override config or home variables. Apply the same blocklist as
 	// the eventual child env.
+	//
+	// A rescue (PANT-1232) skips the migration and the reachability gate: it
+	// resumes the interrupted run's session by id with --fork-session, which
+	// Claude Code resolves from any cwd and which leaves the original
+	// transcript untouched. If the session is not resumable here the run fails
+	// as a rescue failure rather than starting fresh.
+	if task.RescueMode {
+		if reason := rescuePreflight(task, provider, !usesCustomProfileCommand, sanitizeAgentEnv(agentEnvOverrides), env.WorkDir); reason != "" {
+			taskLog.Warn("rescue: session unavailable, failing the run", "reason", reason, "session_id", task.PriorSessionID)
+			return TaskResult{
+				Status:        "blocked",
+				Comment:       rescueFailureComment(reason),
+				WorkDir:       env.WorkDir,
+				EnvRoot:       env.RootDir,
+				FailureReason: failureReasonRescueSessionUnavailable,
+			}, nil
+		}
+		taskCtx.PriorSessionResumed = true
+		taskLog.Info("rescue: resuming interrupted session with a forked transcript", "session_id", task.PriorSessionID)
+	}
 	transcriptMigrated := false
-	if store, ok := worktreeTranscriptStore(provider, !usesCustomProfileCommand, sanitizeAgentEnv(agentEnvOverrides), agentCustomArgs); ok {
+	if store, ok := worktreeTranscriptStore(provider, !usesCustomProfileCommand, sanitizeAgentEnv(agentEnvOverrides), agentCustomArgs); ok && !task.RescueMode {
 		transcriptMigrated = migrateWorktreeTranscript(store, env, task.PriorSessionID, env.WorkDir, task.PriorWorkDir, taskLog)
 	}
-	piResumeRelocation := piWorktreeResumeEligible(provider, !usesCustomProfileCommand, env, task.PriorSessionID, taskCtx)
-	resumeReachable := gateResumeToReachableSession(
+	piResumeRelocation := !task.RescueMode && piWorktreeResumeEligible(provider, !usesCustomProfileCommand, env, task.PriorSessionID, taskCtx)
+	resumeReachable := task.RescueMode || gateResumeToReachableSession(
 		&task, &taskCtx, provider, env.WorkDir,
 		sessionHomeReachable(provider, env, envReused),
 		providerRefusesMissingSessionCwd(provider, !usesCustomProfileCommand) && !piResumeRelocation,
@@ -9372,7 +9392,7 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 	// sessions (MUL-4424 isolates them). Drop the resume before the brief is
 	// generated below if it isn't, so we never tell the agent it is continuing a
 	// conversation Codex will silently restart from scratch.
-	if resumeReachable {
+	if resumeReachable && !task.RescueMode {
 		gateCodexResumeToRolloutPresence(&task, &taskCtx, provider, env.CodexHome, taskLog)
 	}
 
@@ -9398,6 +9418,13 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 	var promptOptions []PromptOption
 	if localAssignment != nil && !localAssignment.UsesWorktree() && localDirectoryLockExempt(task) {
 		promptOptions = append(promptOptions, WithSharedLocalDirectory())
+	}
+	if task.RescueMode {
+		priorWorkDir := task.PriorWorkDir
+		if envReused {
+			priorWorkDir = ""
+		}
+		promptOptions = append(promptOptions, WithRescue(env.WorkDir, priorWorkDir, task.RescueBranch))
 	}
 	// Worktree mode hands this turn a tree that is mid-merge when the user's
 	// edits since the previous turn collided with the branch's own work. The
@@ -9537,6 +9564,11 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 		agentEnv["DSH_TELEMETRY_DISABLED"] = "1"
 	}
 	taskWarmPool := selectTaskWarmPool(d.warmPool, usesCustomProfileCommand, env.LocalWorktree != nil)
+	if task.RescueMode {
+		// A warm process is bound to a live session; a rescue must launch
+		// --resume <id> --fork-session itself.
+		taskWarmPool = nil
+	}
 	codexShellEnv := agentEnv
 	if provider == "codex" && taskWarmPool != nil {
 		// Ensure Codex's managed shell_environment_policy allowlist permits
@@ -9708,6 +9740,7 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 		TurnInterruptTimeout:       d.cfg.CodexTurnInterruptTimeout,
 		ThreadHandshakeTimeout:     d.cfg.CodexThreadHandshakeTimeout,
 		ResumeSessionID:            task.PriorSessionID,
+		ForkSession:                task.RescueMode && task.PriorSessionID != "",
 		RelocatePiSessionCwd:       piResumeRelocation,
 		// Post-gate intent: PriorSessionID here already reflects the pre-flight
 		// resume gates (a dropped resume is surfaced via the prompt instead). If it
@@ -9895,7 +9928,22 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 
 	// A later repair or fresh-session turn cannot certify the original prompt.
 	noToolCallsStarted := result.NoToolCallsStarted && tools == 0
-	if shouldRetryWithFreshSession(result, task.PriorSessionID, tools, provider) {
+	if task.RescueMode && result.Status == "failed" && (result.ResumeRejected || result.ResumeRejectedTransient) {
+		// A rescue never falls back to a fresh session, and it leaves the
+		// interrupted run's session selectable: the fork did not touch it, so
+		// the rescue can be retried once whatever refused it is fixed.
+		taskLog.Warn("rescue: Claude Code refused to resume the session, failing the run", "error", result.Error)
+		return TaskResult{
+			Status:        "blocked",
+			Comment:       rescueFailureComment("Claude Code refused to resume the session: " + result.Error),
+			SessionID:     result.SessionID,
+			WorkDir:       env.WorkDir,
+			EnvRoot:       env.RootDir,
+			FailureReason: failureReasonRescueResumeFailed,
+			Usage:         taskUsageEntries(provider, result.Usage),
+		}, nil
+	}
+	if !task.RescueMode && shouldRetryWithFreshSession(result, task.PriorSessionID, tools, provider) {
 		noToolCallsStarted = false
 		firstResult := result
 		firstUsage := result.Usage
