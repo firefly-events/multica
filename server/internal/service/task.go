@@ -1346,8 +1346,8 @@ func (s *TaskService) EnqueueTaskForIssueByActor(ctx context.Context, issue db.I
 //
 // An assignment within RunTriggerCoalesceWindow of a task the agent already
 // holds for the issue starts no second run (PANT-1442); see
-// coalesceAssignmentIntoRecentTask. A handoff note always gets its own run,
-// since only a fresh task can carry it.
+// coalesceAssignmentIntoRecentTask. A handoff note or a per-task model
+// (WithTaskModel) always gets its own run, since only a fresh task can carry it.
 func (s *TaskService) EnqueueTaskForIssueWithHandoff(ctx context.Context, issue db.Issue, handoffNote string, actorUserID pgtype.UUID) (db.AgentTaskQueue, error) {
 	return s.enqueueAssignment(ctx, issue, handoffNote, actorUserID, true)
 }
@@ -1361,7 +1361,7 @@ func (s *TaskService) EnqueueTaskForWorkflowStep(ctx context.Context, issue db.I
 }
 
 func (s *TaskService) enqueueAssignment(ctx context.Context, issue db.Issue, handoffNote string, actorUserID pgtype.UUID, coalesce bool) (db.AgentTaskQueue, error) {
-	if coalesce && handoffNote == "" {
+	if coalesce && handoffNote == "" && taskModelFromContext(ctx) == "" {
 		if task, ok := s.coalesceAssignmentIntoRecentTask(ctx, issue); ok {
 			return task, ErrAssignmentCoalesced
 		}
