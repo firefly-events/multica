@@ -1539,6 +1539,9 @@ var claudeBlockedArgs = map[string]blockedArgMode{
 	// log a warning rather than letting the CLI receive two conflicting
 	// --effort values.
 	"--effort": blockedWithValue,
+	// Forking is decided per run (rescue reruns); a custom_arg would fork
+	// every resumed turn and orphan the session pointer the server keeps.
+	"--fork-session": blockedStandalone,
 }
 
 func buildClaudeArgs(opts ExecOptions, logger *slog.Logger) []string {
@@ -1582,6 +1585,9 @@ func buildClaudeArgs(opts ExecOptions, logger *slog.Logger) []string {
 	// turn. Verified against Claude Code 2.1.220 (MUL-5392).
 	if opts.ResumeSessionID != "" {
 		args = append(args, "--resume", opts.ResumeSessionID)
+		if opts.ForkSession {
+			args = append(args, "--fork-session")
+		}
 	}
 	blockedArgs := claudeBlockedArgs
 	if opts.ClaudeSettingsPath != "" {

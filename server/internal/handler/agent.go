@@ -497,8 +497,16 @@ type AgentTaskResponse struct {
 	// when an automatic retry continues in its parent's workdir under a fresh
 	// session (MUL-7034). omitempty keeps it off the wire for the common
 	// (no-gap) case and for old daemons.
-	PriorSessionResumeUnavailable bool   `json:"prior_session_resume_unavailable,omitempty"`
-	WorkDir                       string `json:"work_dir,omitempty"` // local working directory pinned for this task; populated once the daemon reports it
+	PriorSessionResumeUnavailable bool `json:"prior_session_resume_unavailable,omitempty"`
+	// RescueMode marks a rescue rerun (PANT-1232): the daemon must resume
+	// PriorSessionID with a forked transcript, from a fresh working directory
+	// if need be, and fail the run rather than start a fresh session when the
+	// session cannot be resumed. RescueUnavailableReason says why the server
+	// already withheld the session (PriorSessionID is then empty).
+	RescueMode              bool   `json:"rescue_mode,omitempty"`
+	RescueBranch            string `json:"rescue_branch,omitempty"`
+	RescueUnavailableReason string `json:"rescue_unavailable_reason,omitempty"`
+	WorkDir                 string `json:"work_dir,omitempty"` // local working directory pinned for this task; populated once the daemon reports it
 	// RelativeWorkDir is a privacy-safe display form of WorkDir intended for
 	// the UI. For standard tasks it strips the daemon's workspaces root while
 	// preserving either the legacy or readable workspace/task segments; for local_directory

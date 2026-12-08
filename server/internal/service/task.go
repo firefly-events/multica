@@ -1460,10 +1460,10 @@ func (s *TaskService) ResolveIssueReviewSHAParam(ctx context.Context, issueID pg
 }
 
 func (s *TaskService) enqueueIssueTask(ctx context.Context, issue db.Issue, triggerCommentID pgtype.UUID, forceFreshSession bool, handoffNote string, actorUserID pgtype.UUID, rerunOfTaskID pgtype.UUID, fireAt pgtype.Timestamptz, origin RunOrigin) (db.AgentTaskQueue, error) {
-	return s.enqueueIssueTaskWithCommentPlan(ctx, issue, triggerCommentID, nil, forceFreshSession, handoffNote, actorUserID, rerunOfTaskID, fireAt, origin, false)
+	return s.enqueueIssueTaskWithCommentPlan(ctx, issue, triggerCommentID, nil, forceFreshSession, handoffNote, actorUserID, rerunOfTaskID, fireAt, origin, RerunMode{})
 }
 
-func (s *TaskService) enqueueIssueTaskWithCommentPlan(ctx context.Context, issue db.Issue, triggerCommentID pgtype.UUID, coalescedCommentIDs []pgtype.UUID, forceFreshSession bool, handoffNote string, actorUserID pgtype.UUID, rerunOfTaskID pgtype.UUID, fireAt pgtype.Timestamptz, origin RunOrigin, freshRerun bool) (db.AgentTaskQueue, error) {
+func (s *TaskService) enqueueIssueTaskWithCommentPlan(ctx context.Context, issue db.Issue, triggerCommentID pgtype.UUID, coalescedCommentIDs []pgtype.UUID, forceFreshSession bool, handoffNote string, actorUserID pgtype.UUID, rerunOfTaskID pgtype.UUID, fireAt pgtype.Timestamptz, origin RunOrigin, mode RerunMode) (db.AgentTaskQueue, error) {
 	if !issue.AssigneeID.Valid {
 		slog.Error("task enqueue failed", "issue_id", util.UUIDToString(issue.ID), "error", "issue has no assignee")
 		return db.AgentTaskQueue{}, fmt.Errorf("issue has no assignee")
@@ -1525,7 +1525,9 @@ func (s *TaskService) enqueueIssueTaskWithCommentPlan(ctx context.Context, issue
 		AccountableUserID:    attr.AccountableUserID,
 		RuleVersionID:        attr.RuleVersionID,
 		RerunOfTaskID:        rerunOfTaskID,
-		FreshRerun:           pgtype.Bool{Bool: freshRerun, Valid: true},
+		FreshRerun:           pgtype.Bool{Bool: mode.Fresh, Valid: true},
+		RescueRerun:          pgtype.Bool{Bool: mode.Rescue, Valid: true},
+		RescueBranch:         pgtype.Text{String: mode.RescueBranch, Valid: mode.Rescue && mode.RescueBranch != ""},
 		RuntimeMcpOverlay:    runtimeMCPOverlay.Overlay,
 		RuntimeConnectedApps: runtimeMCPOverlay.ConnectedApps,
 		OriginatorSource:     attrSource,
@@ -1647,10 +1649,10 @@ func (s *TaskService) EnqueueTaskForSquadLeaderWithHandoff(ctx context.Context, 
 }
 
 func (s *TaskService) enqueueMentionTask(ctx context.Context, issue db.Issue, agentID pgtype.UUID, triggerCommentID pgtype.UUID, isLeader bool, squadID pgtype.UUID, forceFreshSession bool, handoffNote string, actorUserID pgtype.UUID, rerunOfTaskID pgtype.UUID, origin RunOrigin) (db.AgentTaskQueue, error) {
-	return s.enqueueMentionTaskWithCommentPlan(ctx, issue, agentID, triggerCommentID, nil, isLeader, squadID, forceFreshSession, handoffNote, actorUserID, rerunOfTaskID, origin, false, false)
+	return s.enqueueMentionTaskWithCommentPlan(ctx, issue, agentID, triggerCommentID, nil, isLeader, squadID, forceFreshSession, handoffNote, actorUserID, rerunOfTaskID, origin, RerunMode{}, false)
 }
 
-func (s *TaskService) enqueueMentionTaskWithCommentPlan(ctx context.Context, issue db.Issue, agentID pgtype.UUID, triggerCommentID pgtype.UUID, coalescedCommentIDs []pgtype.UUID, isLeader bool, squadID pgtype.UUID, forceFreshSession bool, handoffNote string, actorUserID pgtype.UUID, rerunOfTaskID pgtype.UUID, origin RunOrigin, freshRerun, workflowHandoff bool) (db.AgentTaskQueue, error) {
+func (s *TaskService) enqueueMentionTaskWithCommentPlan(ctx context.Context, issue db.Issue, agentID pgtype.UUID, triggerCommentID pgtype.UUID, coalescedCommentIDs []pgtype.UUID, isLeader bool, squadID pgtype.UUID, forceFreshSession bool, handoffNote string, actorUserID pgtype.UUID, rerunOfTaskID pgtype.UUID, origin RunOrigin, mode RerunMode, workflowHandoff bool) (db.AgentTaskQueue, error) {
 	if err := guardIssueNotInTriage(ctx, s.Queries, issue.ID, origin); err != nil {
 		return db.AgentTaskQueue{}, err
 	}
@@ -1708,7 +1710,9 @@ func (s *TaskService) enqueueMentionTaskWithCommentPlan(ctx context.Context, iss
 		AccountableUserID:    attr.AccountableUserID,
 		RuleVersionID:        attr.RuleVersionID,
 		RerunOfTaskID:        rerunOfTaskID,
-		FreshRerun:           pgtype.Bool{Bool: freshRerun, Valid: true},
+		FreshRerun:           pgtype.Bool{Bool: mode.Fresh, Valid: true},
+		RescueRerun:          pgtype.Bool{Bool: mode.Rescue, Valid: true},
+		RescueBranch:         pgtype.Text{String: mode.RescueBranch, Valid: mode.Rescue && mode.RescueBranch != ""},
 		RuntimeMcpOverlay:    runtimeMCPOverlay.Overlay,
 		RuntimeConnectedApps: runtimeMCPOverlay.ConnectedApps,
 		OriginatorSource:     attrSource,
@@ -6555,6 +6559,43 @@ func transferPendingSourceContextToRetry(ctx context.Context, q *db.Queries, par
 // to a structured 403 (no task was cancelled or created).
 var ErrRerunInvokeNotAllowed = errors.New("rerun: operator not allowed to invoke target agent")
 
+// RerunMode carries how a manual rerun treats the source run's continuity.
+// The zero value is the ordinary rerun: resume the source session when it is
+// safe and reachable, otherwise start fresh.
+type RerunMode struct {
+	// Fresh discards the source session and workdir (context.fresh_rerun).
+	Fresh bool
+	// Rescue requires the source session to be resumed with a forked
+	// transcript, from a fresh working directory if need be, and turns a
+	// missing session into a rescue failure instead of a fresh start
+	// (context.rescue_rerun, PANT-1232).
+	Rescue bool
+	// RescueBranch is the branch the interrupted run pushed, if any
+	// (context.rescue_branch). Ignored unless Rescue is set.
+	RescueBranch string
+}
+
+// ErrRescueRequiresSource rejects a rescue that names no source run: rescue
+// resumes one specific interrupted run, never "the assignee again".
+var ErrRescueRequiresSource = errors.New("rescue: a source run is required")
+
+// ErrRescueSourceHasNoSession rejects a rescue whose source run never recorded
+// an agent session, so there is nothing to resume.
+var ErrRescueSourceHasNoSession = errors.New("rescue: source run recorded no agent session")
+
+// IsRescueRerun reports whether a manual rerun is a rescue (PANT-1232) and the
+// recovered branch it carries, if any.
+func IsRescueRerun(task db.AgentTaskQueue) (bool, string) {
+	var context struct {
+		Rescue bool   `json:"rescue_rerun"`
+		Branch string `json:"rescue_branch"`
+	}
+	if json.Unmarshal(task.Context, &context) != nil || !context.Rescue {
+		return false, ""
+	}
+	return true, context.Branch
+}
+
 // IsFreshRerun reports whether a manual rerun explicitly discards continuity.
 // The source lineage stays intact for attribution and execution history.
 func IsFreshRerun(task db.AgentTaskQueue) bool {
@@ -6577,6 +6618,27 @@ func IsFreshRerun(task db.AgentTaskQueue) bool {
 // rerun as a back door — and a blocked rerun mutates nothing. Pass nil only
 // from trusted internal callers (tests, backfill) that have already gated.
 func (s *TaskService) RerunIssue(ctx context.Context, issueID pgtype.UUID, sourceTaskID pgtype.UUID, triggerCommentID pgtype.UUID, actorUserID pgtype.UUID, fresh bool, canInvoke func(agent db.Agent) bool) (*db.AgentTaskQueue, error) {
+	return s.rerunIssueWithMode(ctx, issueID, sourceTaskID, triggerCommentID, actorUserID, RerunMode{Fresh: fresh}, canInvoke)
+}
+
+// RescueRerunIssue reruns an interrupted source run in rescue mode (PANT-1232):
+// the new run must resume the source run's agent session with a forked
+// transcript, in whatever fresh working directory the daemon prepares, and
+// must never fall back to a fresh session. branch optionally names the branch
+// the interrupted run had pushed, so the resumed agent can check it out.
+//
+// Everything else — target agent, trigger plan, invoke permission, pending
+// slot handling — is the ordinary source-run rerun. A source that recorded no
+// session is refused here, before anything is cancelled, because a rescue
+// with nothing to resume would only be a fresh run under a misleading name.
+func (s *TaskService) RescueRerunIssue(ctx context.Context, issueID pgtype.UUID, sourceTaskID pgtype.UUID, actorUserID pgtype.UUID, branch string, canInvoke func(agent db.Agent) bool) (*db.AgentTaskQueue, error) {
+	if !sourceTaskID.Valid {
+		return nil, ErrRescueRequiresSource
+	}
+	return s.rerunIssueWithMode(ctx, issueID, sourceTaskID, pgtype.UUID{}, actorUserID, RerunMode{Rescue: true, RescueBranch: strings.TrimSpace(branch)}, canInvoke)
+}
+
+func (s *TaskService) rerunIssueWithMode(ctx context.Context, issueID pgtype.UUID, sourceTaskID pgtype.UUID, triggerCommentID pgtype.UUID, actorUserID pgtype.UUID, mode RerunMode, canInvoke func(agent db.Agent) bool) (*db.AgentTaskQueue, error) {
 	issue, err := s.Queries.GetIssue(ctx, issueID)
 	if err != nil {
 		return nil, fmt.Errorf("load issue: %w", err)
@@ -6622,6 +6684,9 @@ func (s *TaskService) RerunIssue(ctx context.Context, issueID pgtype.UUID, sourc
 		// action on a different status.
 		if IsTriageTask(sourceTask) {
 			return nil, ErrRerunSourceIsTriage
+		}
+		if mode.Rescue && (!sourceTask.SessionID.Valid || sourceTask.SessionID.String == "") {
+			return nil, ErrRescueSourceHasNoSession
 		}
 		agentID = sourceTask.AgentID
 		isLeader = sourceTask.IsLeaderTask
@@ -6741,7 +6806,7 @@ func (s *TaskService) RerunIssue(ctx context.Context, issueID pgtype.UUID, sourc
 	// sourceTaskID is the rerun lineage: it rides the CreateAgentTask insert
 	// (rerun_of_task_id) so the queued event / daemon claim never sees a NULL
 	// lineage, and it stays distinct from system-retry's retry_of_task_id (§5).
-	task, err := s.enqueueRerunTask(ctx, issue, agentID, triggerCommentID, coalescedCommentIDs, isLeader, squadID, actorUserID, sourceTaskID, rerunOrigin, fresh)
+	task, err := s.enqueueRerunTask(ctx, issue, agentID, triggerCommentID, coalescedCommentIDs, isLeader, squadID, actorUserID, sourceTaskID, rerunOrigin, mode)
 	if pendingSlotTakenErr(err) {
 		// The clear above and this enqueue are separate commits, so a system
 		// retry created by a concurrent FailTask can take the pending slot in
@@ -6757,7 +6822,7 @@ func (s *TaskService) RerunIssue(ctx context.Context, issueID pgtype.UUID, sourc
 			"agent_id", util.UUIDToString(agentID),
 		)
 		cancelledCount += clearPendingSlot()
-		task, err = s.enqueueRerunTask(ctx, issue, agentID, triggerCommentID, coalescedCommentIDs, isLeader, squadID, actorUserID, sourceTaskID, rerunOrigin, fresh)
+		task, err = s.enqueueRerunTask(ctx, issue, agentID, triggerCommentID, coalescedCommentIDs, isLeader, squadID, actorUserID, sourceTaskID, rerunOrigin, mode)
 	}
 	if err != nil {
 		return nil, err
@@ -6842,12 +6907,12 @@ func (s *TaskService) promoteNewestSurvivingComment(ctx context.Context, ids []p
 // (rerun_of_task_id) to reuse its workdir and, when the failure did not poison
 // the conversation, resume its session (MUL-4869). An explicit fresh rerun stamps
 // context.fresh_rerun in the same insert so claim cannot race ahead of that choice.
-func (s *TaskService) enqueueRerunTask(ctx context.Context, issue db.Issue, agentID pgtype.UUID, triggerCommentID pgtype.UUID, coalescedCommentIDs []pgtype.UUID, isLeader bool, squadID pgtype.UUID, actorUserID pgtype.UUID, rerunOfTaskID pgtype.UUID, origin RunOrigin, fresh bool) (db.AgentTaskQueue, error) {
+func (s *TaskService) enqueueRerunTask(ctx context.Context, issue db.Issue, agentID pgtype.UUID, triggerCommentID pgtype.UUID, coalescedCommentIDs []pgtype.UUID, isLeader bool, squadID pgtype.UUID, actorUserID pgtype.UUID, rerunOfTaskID pgtype.UUID, origin RunOrigin, mode RerunMode) (db.AgentTaskQueue, error) {
 	if issue.AssigneeType.String == "agent" && issue.AssigneeID.Valid &&
 		util.UUIDToString(issue.AssigneeID) == util.UUIDToString(agentID) {
-		return s.enqueueIssueTaskWithCommentPlan(ctx, issue, triggerCommentID, coalescedCommentIDs, true, "", actorUserID, rerunOfTaskID, pgtype.Timestamptz{}, origin, fresh)
+		return s.enqueueIssueTaskWithCommentPlan(ctx, issue, triggerCommentID, coalescedCommentIDs, true, "", actorUserID, rerunOfTaskID, pgtype.Timestamptz{}, origin, mode)
 	}
-	return s.enqueueMentionTaskWithCommentPlan(ctx, issue, agentID, triggerCommentID, coalescedCommentIDs, isLeader, squadID, true, "", actorUserID, rerunOfTaskID, origin, fresh, false)
+	return s.enqueueMentionTaskWithCommentPlan(ctx, issue, agentID, triggerCommentID, coalescedCommentIDs, isLeader, squadID, true, "", actorUserID, rerunOfTaskID, origin, mode, false)
 }
 
 // The bulk terminal writes below are the sweeper, archive and daemon-recovery

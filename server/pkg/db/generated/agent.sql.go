@@ -2667,10 +2667,10 @@ func (q *Queries) CreateAgentBuilder(ctx context.Context, arg CreateAgentBuilder
 
 const createAgentTask = `-- name: CreateAgentTask :one
 WITH enqueue_agent AS MATERIALIZED (
-    SELECT a.id, COALESCE(a.runtime_id, $28::uuid) AS runtime_id
+    SELECT a.id, COALESCE(a.runtime_id, $30::uuid) AS runtime_id
     FROM agent a
     WHERE a.id = $1
-      AND lock_task_owner_rows(a.id, $2, COALESCE(a.runtime_id, $28::uuid))
+      AND lock_task_owner_rows(a.id, $2, COALESCE(a.runtime_id, $30::uuid))
     FOR KEY SHARE OF a
 )
 INSERT INTO agent_task_queue (
@@ -2700,12 +2700,19 @@ SELECT
         THEN '{"fresh_rerun":true}'::jsonb
         ELSE '{}'::jsonb
     END || CASE
-        WHEN $15::bigint IS NOT NULL
-        THEN jsonb_build_object('workflow_handoff_revision', $15::bigint)
+        WHEN COALESCE($15::boolean, FALSE)
+        THEN jsonb_build_object('rescue_rerun', TRUE)
+            || CASE
+                WHEN COALESCE($16::text, '') <> ''
+                THEN jsonb_build_object('rescue_branch', $16::text)
+                ELSE '{}'::jsonb
+            END
+        ELSE '{}'::jsonb
+    END || CASE
+        WHEN $17::bigint IS NOT NULL
+        THEN jsonb_build_object('workflow_handoff_revision', $17::bigint)
         ELSE '{}'::jsonb
     END, '{}'::jsonb),
-    $16,
-    $17,
     $18,
     $19,
     $20,
@@ -2714,10 +2721,12 @@ SELECT
     $23,
     $24,
     $25,
+    $26,
+    $27,
     -- The issue's status as this task is queued: the workflow step it works on (MUL-7420).
-    COALESCE($26::text, (SELECT i.status FROM issue i WHERE i.id = $2)),
+    COALESCE($28::text, (SELECT i.status FROM issue i WHERE i.id = $2)),
     $3,
-    COALESCE($27::uuid, gen_random_uuid())
+    COALESCE($29::uuid, gen_random_uuid())
 FROM enqueue_agent
 RETURNING id, agent_id, issue_id, status, priority, dispatched_at, started_at, completed_at, result, error, created_at, context, runtime_id, session_id, work_dir, trigger_comment_id, chat_session_id, autopilot_run_id, attempt, max_attempts, parent_task_id, failure_reason, trigger_summary, force_fresh_session, is_leader_task, wait_reason, initiator_user_id, handoff_note, prepare_lease_expires_at, squad_id, runtime_mcp_overlay, escalation_for_task_id, fire_at, originator_user_id, runtime_connected_apps, coalesced_comment_ids, delivered_comment_ids, chat_input_task_id, chat_finalize_deferred_at, originator_source, delegated_from_task_id, retry_of_task_id, rerun_of_task_id, rule_version_id, trigger_evidence_kind, trigger_evidence_ref_id, accountable_user_id, session_rollout_missing, retired_session_id, quick_actions_disabled, regenerate_quick_actions_for, branch_name, durable_work_dir, channel_context_revision, comment_thread_id, cancelled_by_type, cancelled_by_id, cancelled_by_name, issue_snapshot, last_heartbeat_at, workflow_step, usage_squad_id, doc_id, doc_thread_id, doc_comment_id, transcript_purged_at, transcript_purged_by, first_dispatched_at
 `
@@ -2737,6 +2746,8 @@ type CreateAgentTaskParams struct {
 	UsageSquadID            pgtype.UUID        `json:"usage_squad_id"`
 	HeadSha                 pgtype.Text        `json:"head_sha"`
 	FreshRerun              pgtype.Bool        `json:"fresh_rerun"`
+	RescueRerun             pgtype.Bool        `json:"rescue_rerun"`
+	RescueBranch            pgtype.Text        `json:"rescue_branch"`
 	WorkflowHandoffRevision pgtype.Int8        `json:"workflow_handoff_revision"`
 	OriginatorUserID        pgtype.UUID        `json:"originator_user_id"`
 	AccountableUserID       pgtype.UUID        `json:"accountable_user_id"`
@@ -2762,6 +2773,9 @@ type CreateAgentTaskParams struct {
 // against an OLD head apart from a fresh request against a NEW head (TEN-356).
 // Empty/absent head_sha leaves context NULL unless fresh_rerun is requested.
 // fresh_rerun disables source session/workdir reuse without losing rerun lineage.
+// rescue_rerun (PANT-1232) requires the source session to be resumed with a
+// forked transcript; rescue_branch optionally names the branch the interrupted
+// run had pushed. A rescue never falls back to a fresh session.
 // Issue-linked tasks never hit quick-create context
 // parsing (parseQuickCreateContext short-circuits on IssueID.Valid), so this
 // key rides harmlessly alongside.
@@ -2793,6 +2807,8 @@ func (q *Queries) CreateAgentTask(ctx context.Context, arg CreateAgentTaskParams
 		arg.UsageSquadID,
 		arg.HeadSha,
 		arg.FreshRerun,
+		arg.RescueRerun,
+		arg.RescueBranch,
 		arg.WorkflowHandoffRevision,
 		arg.OriginatorUserID,
 		arg.AccountableUserID,

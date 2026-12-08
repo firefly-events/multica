@@ -376,6 +376,9 @@ LIMIT @page_limit;
 -- against an OLD head apart from a fresh request against a NEW head (TEN-356).
 -- Empty/absent head_sha leaves context NULL unless fresh_rerun is requested.
 -- fresh_rerun disables source session/workdir reuse without losing rerun lineage.
+-- rescue_rerun (PANT-1232) requires the source session to be resumed with a
+-- forked transcript; rescue_branch optionally names the branch the interrupted
+-- run had pushed. A rescue never falls back to a fresh session.
 -- Issue-linked tasks never hit quick-create context
 -- parsing (parseQuickCreateContext short-circuits on IssueID.Valid), so this
 -- key rides harmlessly alongside.
@@ -423,6 +426,15 @@ SELECT
     END || CASE
         WHEN COALESCE(sqlc.narg('fresh_rerun')::boolean, FALSE)
         THEN '{"fresh_rerun":true}'::jsonb
+        ELSE '{}'::jsonb
+    END || CASE
+        WHEN COALESCE(sqlc.narg('rescue_rerun')::boolean, FALSE)
+        THEN jsonb_build_object('rescue_rerun', TRUE)
+            || CASE
+                WHEN COALESCE(sqlc.narg('rescue_branch')::text, '') <> ''
+                THEN jsonb_build_object('rescue_branch', sqlc.narg('rescue_branch')::text)
+                ELSE '{}'::jsonb
+            END
         ELSE '{}'::jsonb
     END || CASE
         WHEN sqlc.narg(workflow_handoff_revision)::bigint IS NOT NULL
