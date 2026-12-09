@@ -106,7 +106,7 @@ func TestPausedAgentClaimsNothingUntilResumed(t *testing.T) {
 	if claimed != nil {
 		t.Fatalf("paused ClaimTaskForRuntime claimed %s", util.UUIDToString(claimed.ID))
 	}
-	batch, err := svc.ClaimTasksForRuntimes(ctx, []pgtype.UUID{util.MustParseUUID(runtimeID)}, 5)
+	batch, _, err := svc.ClaimTasksForRuntimes(ctx, []pgtype.UUID{util.MustParseUUID(runtimeID)}, 5)
 	if err != nil {
 		t.Fatalf("paused ClaimTasksForRuntimes: %v", err)
 	}
