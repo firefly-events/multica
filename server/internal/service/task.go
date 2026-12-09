@@ -8208,7 +8208,10 @@ func (s *TaskService) NotifyRuntimeCapacityChanged(runtimeID pgtype.UUID) {
 }
 
 // NotifyRuntimeMayHaveWork wakes a runtime's daemon after queued work was
-// moved onto it outside an enqueue, such as an agent runtime switch.
+// moved onto it outside an enqueue, such as an agent runtime switch or
+// resuming a paused agent (PANT-1973). Same bump-before-wakeup contract as an
+// enqueue: the runtime's cached empty verdict must not swallow the rows that
+// became claimable.
 func (s *TaskService) NotifyRuntimeMayHaveWork(runtimeID pgtype.UUID) {
 	s.notifyRuntimeMayHaveWork(runtimeID, "")
 }
