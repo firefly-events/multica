@@ -853,6 +853,8 @@ type WorktreeParams struct {
 	Ref                 string // optional branch, tag, or commit to base the worktree on
 	AgentName           string // for branch naming
 	TaskID              string // for branch naming uniqueness
+	IssueIdentifier     string // e.g. "MUL-123"; names the branch after the issue (see taskBranchName)
+	IssueTitle          string // slugged into the branch name after IssueIdentifier
 	CoAuthoredByEnabled bool   // install prepare-commit-msg hook for Co-authored-by trailer
 	// LockWaitTimeout bounds only the wait for another same-repository
 	// operation. Zero preserves the historical unbounded wait for internal and
@@ -998,8 +1000,7 @@ func (c *Cache) CreateWorktreeContext(ctx context.Context, params WorktreeParams
 		return nil, fmt.Errorf("cannot resolve default branch for %s: bare cache at %s has no usable refs (origin/* is empty or ambiguous and bare HEAD has no match). The cache may be corrupted; delete it and retry", params.RepoURL, barePath)
 	}
 
-	// Build branch name: agent/{sanitized-name}/{task-id}
-	branchName := fmt.Sprintf("agent/%s/%s", sanitizeName(params.AgentName), taskKey(params.TaskID))
+	branchName := taskBranchName(params)
 
 	// Derive directory name from repo URL.
 	dirName := repoNameFromURL(params.RepoURL)
@@ -2502,6 +2503,55 @@ func sanitizeName(name string) string {
 		s = "agent"
 	}
 	return s
+}
+
+// branchSlugMaxLen caps the issue-title slug in a checkout branch name. The
+// branch becomes a path under .git/refs/heads/ inside the task checkout, and
+// Windows enforces MAX_PATH there (see taskKeyLen), so the slug only has to be
+// long enough to recognise the issue.
+const branchSlugMaxLen = 32
+
+// taskBranchName names the branch a repo checkout creates for a task.
+//
+// Issue tasks get agent/<agent>/<mul-123>-<title-slug>-<task>, so `git branch`
+// and the remote say which ticket the work is for. Tasks without an issue keep
+// agent/<agent>/<task>.
+//
+// The task key stays as the last segment even on issue tasks: every run on an
+// issue is its own task and its own checkout, and two runs of one agent on one
+// issue (a re-run, or two concurrent turns) would otherwise collide in the
+// shared bare cache. It also keeps the name deterministic per task, which is
+// what lets a repeated `multica repo checkout` recognise its own branch
+// (isTaskBranch). The agent/ prefix is load-bearing: GC only manages branches
+// under it.
+func taskBranchName(params WorktreeParams) string {
+	agent := sanitizeName(params.AgentName)
+	key := taskKey(params.TaskID)
+	ticket := branchSlug(params.IssueIdentifier, branchSlugMaxLen)
+	if ticket == "" {
+		return fmt.Sprintf("agent/%s/%s", agent, key)
+	}
+	if title := branchSlug(params.IssueTitle, branchSlugMaxLen); title != "" {
+		return fmt.Sprintf("agent/%s/%s-%s-%s", agent, ticket, title, key)
+	}
+	return fmt.Sprintf("agent/%s/%s-%s", agent, ticket, key)
+}
+
+// branchSlug lowercases s into a git-safe segment of [a-z0-9-], at most maxLen
+// chars, cut at a word boundary when one exists so the slug does not end in
+// half a word. Returns "" when nothing usable remains.
+func branchSlug(s string, maxLen int) string {
+	slug := strings.Trim(nonAlphanumeric.ReplaceAllString(strings.ToLower(strings.TrimSpace(s)), "-"), "-")
+	if len(slug) <= maxLen {
+		return slug
+	}
+	cut := slug[:maxLen]
+	if slug[maxLen] != '-' {
+		if i := strings.LastIndexByte(cut, '-'); i > 0 {
+			cut = cut[:i]
+		}
+	}
+	return strings.TrimRight(cut, "-")
 }
 
 // taskKeyLen mirrors execenv.taskKeyLen — see that constant for why the

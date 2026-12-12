@@ -126,7 +126,7 @@ func TestCheckoutIdentityMigratesExistingWorktree(t *testing.T) {
 			bare := f.cache.Lookup("ws-1", f.source)
 			polluteCacheIdentity(t, bare)
 			path := filepath.Join(f.workDir, repoNameFromURL(f.source))
-			gitIdentityCommand(t, "-C", bare, "worktree", "add", "-b", taskBranchName(firstTaskID), path)
+			gitIdentityCommand(t, "-C", bare, "worktree", "add", "-b", expectedTaskBranch(firstTaskID), path)
 			other := filepath.Join(t.TempDir(), "active")
 			gitIdentityCommand(t, "-C", bare, "worktree", "add", "-b", "other-active-task", other)
 			if enabled {
