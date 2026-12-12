@@ -3713,6 +3713,19 @@ func runIssueRerunTask(cmd *cobra.Command, args []string) error {
 	}
 	body := map[string]any{"fresh": fresh}
 	if rescue {
+		// Older servers ignore `rescue` and enqueue an ordinary rerun; refuse
+		// before the POST creates a task.
+		var capabilities struct {
+			TaskRescueRerunSupported bool   `json:"task_rescue_rerun_supported"`
+			ServerVersion            string `json:"server_version"`
+		}
+		if err := client.GetJSON(ctx, "/api/config", &capabilities); err != nil {
+			return fmt.Errorf("check rescue support: %w", err)
+		}
+		if !capabilities.TaskRescueRerunSupported {
+			return fmt.Errorf("this server does not support rescue reruns%s; update the server before using --rescue",
+				cli.ServerVersionDetail(capabilities.ServerVersion, cli.ClientVersion))
+		}
 		body["rescue"] = true
 		if rescueBranch != "" {
 			body["rescue_branch"] = rescueBranch

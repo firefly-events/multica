@@ -3921,6 +3921,13 @@ func (h *Handler) buildClaimedTaskResponse(r *http.Request, task *db.AgentTaskQu
 		// the rescue run's own (already forked) session like any other retry.
 		rescue, rescueBranch := service.IsRescueRerun(*task)
 		rescue = rescue && task.RerunOfTaskID.Valid
+		if rescue && !requestHasClientCapability(r, protocol.DaemonCapabilityRescueRerunV1) {
+			// A daemon that cannot fork would ignore RescueMode and resume the
+			// source session in place (or start fresh). Fail before launch.
+			return resp, nil, nil, 0, 0, h.failClaimedTaskBeforeLaunch(r.Context(), task,
+				"Rescue failed: this runtime's daemon does not support rescue reruns. Upgrade the daemon and rescue again.",
+				taskfailure.Reason("rescue_session_unavailable"), "rescue_unsupported", http.StatusConflict, "daemon does not support rescue reruns")
+		}
 		if rescue {
 			resp.RescueMode = true
 			resp.RescueBranch = rescueBranch

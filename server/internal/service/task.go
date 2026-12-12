@@ -6285,7 +6285,15 @@ func ResumeUnsafeFailure(failureReason, errorText string) bool {
 // it has its own recovery. Re-triaging reads the entry as it stands now, which
 // a human may have edited in the meantime, so replaying the failed attempt is
 // never what the workspace wants.
+//
+// A rescue rerun is never retried automatically. A retry copies the context but
+// not rerun_of_task_id, so it would resume the agent's latest session without
+// --fork-session; when the rescue failed before its fork existed, that latest
+// session is the interrupted run's own transcript. Rescue again instead.
 func retryEligible(failureReason string, t db.AgentTaskQueue) bool {
+	if rescue, _ := IsRescueRerun(t); rescue {
+		return false
+	}
 	return retryableReasons[failureReason] &&
 		t.Attempt < retryAttemptCeiling(failureReason, t.MaxAttempts) &&
 		!t.AutopilotRunID.Valid &&
