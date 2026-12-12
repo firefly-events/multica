@@ -1593,3 +1593,42 @@ func TestClaudeExecuteReportsRateLimits(t *testing.T) {
 		t.Fatal("rate_limit_event did not reach OnRateLimits")
 	}
 }
+
+func TestBuildClaudeArgsForkSessionOnlyWithResume(t *testing.T) {
+	t.Parallel()
+
+	args := buildClaudeArgs(ExecOptions{ResumeSessionID: "sess-1", ForkSession: true}, slog.Default())
+	i := slices.Index(args, "--resume")
+	if i < 0 || i+2 >= len(args) || args[i+1] != "sess-1" || args[i+2] != "--fork-session" {
+		t.Fatalf("expected --resume sess-1 --fork-session, got %v", args)
+	}
+
+	args = buildClaudeArgs(ExecOptions{ForkSession: true}, slog.Default())
+	if slices.Contains(args, "--fork-session") {
+		t.Fatalf("--fork-session without a resume id must not be passed, got %v", args)
+	}
+
+	args = buildClaudeArgs(ExecOptions{ResumeSessionID: "sess-1"}, slog.Default())
+	if slices.Contains(args, "--fork-session") {
+		t.Fatalf("a plain resume must not fork, got %v", args)
+	}
+}
+
+func TestForkedResumeKeepsTheForkSessionID(t *testing.T) {
+	// A fork emits a new id by design: not a rejection, and the id is kept.
+	target := resumeIdentityTarget("source", "fork", true)
+	if resumeWasRejected(target, "fork", true, "the task failed for another reason") {
+		t.Fatal("a forked resume that emitted its fork id must not count as rejected")
+	}
+	if got := resolveSessionID(target, "fork", true, "the task failed for another reason"); got != "fork" {
+		t.Fatalf("resolveSessionID for a fork = %q, want the fork id", got)
+	}
+	// Explicit rejection text still counts for a fork.
+	if !resumeWasRejected(target, "fork", true, "No conversation found with session ID: source") {
+		t.Fatal("explicit rejection text must still mark a forked resume as rejected")
+	}
+	// An ordinary resume keeps the mismatch check.
+	if !resumeWasRejected(resumeIdentityTarget("source", "other", false), "other", true) {
+		t.Fatal("an ordinary resume that emitted a different id must still count as rejected")
+	}
+}
