@@ -77,7 +77,7 @@ func TestRescueBlock(t *testing.T) {
 
 	WithRescue("/new/wd", "/old/wd", "pant-1-fix")(&o)
 	got := buildRescueBlock(o)
-	for _, want := range []string{"[Rescue]", "interrupted", "`/new/wd`", "`/old/wd` is gone", "Check out branch `pant-1-fix`"} {
+	for _, want := range []string{"[Rescue]", "interrupted", "`/new/wd`", "could not reuse the old working directory `/old/wd`", "merge `origin/pant-1-fix`", "git push origin HEAD:pant-1-fix"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("rescue block missing %q:\n%s", want, got)
 		}
@@ -86,10 +86,24 @@ func TestRescueBlock(t *testing.T) {
 	o = promptOpts{}
 	WithRescue("/same/wd", "", "")(&o)
 	got = buildRescueBlock(o)
-	if strings.Contains(got, "is gone") {
-		t.Fatalf("a reused working directory must not be called gone:\n%s", got)
+	if strings.Contains(got, "could not reuse") {
+		t.Fatalf("a reused working directory must not be called unreusable:\n%s", got)
 	}
 	if !strings.Contains(got, "recreate your edits from your transcript") {
 		t.Fatalf("without a branch the block must point at the transcript:\n%s", got)
+	}
+}
+
+func TestClaudeTranscriptExistsTreatsConfigDirLiterally(t *testing.T) {
+	configDir := filepath.Join(t.TempDir(), "[work]", ".claude")
+	projectDir := filepath.Join(configDir, "projects", "-some-project")
+	if err := os.MkdirAll(projectDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(projectDir, "sess-1.jsonl"), []byte("{}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if !claudeTranscriptExists(configDir, "sess-1") {
+		t.Fatal("a config dir containing glob metacharacters must still find the transcript")
 	}
 }

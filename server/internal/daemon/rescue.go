@@ -32,12 +32,16 @@ func claudeTranscriptExists(configDir, sessionID string) bool {
 		strings.ContainsAny(sessionID, "/\\:*?[]\x00") {
 		return false
 	}
-	matches, err := filepath.Glob(filepath.Join(configDir, "projects", "*", sessionID+".jsonl"))
+	// Enumerate with ReadDir rather than filepath.Glob so configDir is taken
+	// literally: a path containing glob metacharacters must still match.
+	projectsDir := filepath.Join(configDir, "projects")
+	projects, err := os.ReadDir(projectsDir)
 	if err != nil {
 		return false
 	}
-	for _, m := range matches {
-		if info, err := os.Stat(m); err == nil && info.Mode().IsRegular() && info.Size() > 0 {
+	for _, project := range projects {
+		path := filepath.Join(projectsDir, project.Name(), sessionID+".jsonl")
+		if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() && info.Size() > 0 {
 			return true
 		}
 	}
@@ -94,13 +98,13 @@ func buildRescueBlock(o promptOpts) string {
 		fmt.Fprintf(&b, "Your working directory is now `%s`.", o.rescueCwd)
 	}
 	if o.rescuePriorWorkDir != "" && o.rescuePriorWorkDir != o.rescueCwd {
-		fmt.Fprintf(&b, " The old working directory `%s` is gone; files you did not push from it are lost.", o.rescuePriorWorkDir)
+		fmt.Fprintf(&b, " This run could not reuse the old working directory `%s`; do not rely on files you did not push from it.", o.rescuePriorWorkDir)
 	}
 	b.WriteString("\n")
 	if o.rescueBranch != "" {
-		fmt.Fprintf(&b, "Check out branch `%s`, which holds the work you pushed, and continue from it. Recreate from your transcript any edits that are not on it.\n", o.rescueBranch)
+		fmt.Fprintf(&b, "Branch `%s` holds the work you pushed. Stay on your current branch: fetch and merge `origin/%s` into it instead of switching HEAD, then push your branch to it (`git push origin HEAD:%s`) so its existing pull request picks up the work. Recreate from your transcript any edits that are not on it.\n", o.rescueBranch, o.rescueBranch, o.rescueBranch)
 	} else {
-		b.WriteString("If you pushed a branch for this work, check it out and continue from it; otherwise recreate your edits from your transcript.\n")
+		b.WriteString("If you pushed a branch for this work, merge it into your current branch instead of switching HEAD; otherwise recreate your edits from your transcript.\n")
 	}
 	b.WriteString("Check what is already done before redoing anything, then continue the task.\n\n")
 	return b.String()

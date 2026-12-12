@@ -380,8 +380,9 @@ func (b *claudeBackend) Execute(ctx context.Context, prompt string, opts ExecOpt
 
 		// The account-binding 400 arrives in the result event (finalError);
 		// "no conversation found" is printed to stderr. Check both.
-		resumeRejected := resumeWasRejected(opts.ResumeSessionID, sessionID, finalStatus == "failed", finalError, stderrTail)
-		reportedSessionID := resolveSessionID(opts.ResumeSessionID, sessionID, finalStatus == "failed", finalError, stderrTail)
+		resumeTarget := resumeIdentityTarget(opts.ResumeSessionID, sessionID, opts.ForkSession)
+		resumeRejected := resumeWasRejected(resumeTarget, sessionID, finalStatus == "failed", finalError, stderrTail)
+		reportedSessionID := resolveSessionID(resumeTarget, sessionID, finalStatus == "failed", finalError, stderrTail)
 		if resumeRejected {
 			// A rejected resume may emit usage for a newly-created session. Its
 			// totals do not share the requested session's baseline.
@@ -1697,6 +1698,18 @@ func resumeWasRejected(requestedResume, emitted string, failed bool, texts ...st
 	// Claude answered with a different session than the one we asked to
 	// continue: the requested transcript did not load.
 	return emitted != "" && emitted != requestedResume
+}
+
+// resumeIdentityTarget returns the session id that resumeWasRejected should
+// compare the emitted id against. A --fork-session resume emits a new session
+// id by design, so for a fork the emitted id is the expected one: only explicit
+// rejection text marks the resume as failed, and the fork id is kept so the
+// next turn continues the fork.
+func resumeIdentityTarget(requestedResume, emitted string, forkSession bool) string {
+	if forkSession && requestedResume != "" && emitted != "" {
+		return emitted
+	}
+	return requestedResume
 }
 
 // resolveSessionID decides which session id to report on the Result. A session
