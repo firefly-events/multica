@@ -1251,3 +1251,36 @@ func TestHealthHandlerReportsProfileIdentity(t *testing.T) {
 		}
 	})
 }
+
+// The checkout branch is named after the issue the active task works on
+// (FFE-666). Those values come from the token-bound task, like AgentName.
+func TestRepoCheckoutPassesActiveTaskIssueForBranchName(t *testing.T) {
+	t.Parallel()
+
+	const workspaceID = "ws-checkout"
+	const repoURL = "https://github.com/org/repo.git"
+	cache := &recordingRepoCache{lookupPath: "/cache/org/repo.git"}
+	workDir := t.TempDir()
+	d := newRepoCheckoutTestDaemon(t, workspaceID, repoURL, workDir, cache)
+	d.registerActiveRepoCheckoutTask("mat_repo_checkout_test", activeRepoCheckoutTask{
+		WorkspaceID:     workspaceID,
+		TaskID:          "task-1",
+		AgentID:         "agent-1",
+		AgentName:       "Test Agent",
+		WorkDir:         workDir,
+		IssueIdentifier: "MUL-123",
+		IssueTitle:      "Reject expired invites",
+	})
+
+	rec := httptest.NewRecorder()
+	body := strings.NewReader(`{"url":"` + repoURL + `","workspace_id":"` + workspaceID + `","workdir":"` + workDir + `","agent_name":"Test Agent","task_id":"task-1"}`)
+	d.repoCheckoutHandler().ServeHTTP(rec, authorizedRepoCheckoutRequest(body))
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	got := cache.lastCreateParams()
+	if got.IssueIdentifier != "MUL-123" || got.IssueTitle != "Reject expired invites" {
+		t.Fatalf("CreateWorktree issue = (%q, %q), want (MUL-123, Reject expired invites)", got.IssueIdentifier, got.IssueTitle)
+	}
+}

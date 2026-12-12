@@ -134,6 +134,11 @@ type activeRepoCheckoutTask struct {
 	AgentID     string
 	AgentName   string
 	WorkDir     string
+	// IssueIdentifier and IssueTitle name the checkout branch after the issue
+	// (agent/<agent>/<mul-123>-<slug>-<task>). Both are empty for chat and
+	// autopilot tasks, which keep agent/<agent>/<task>.
+	IssueIdentifier string
+	IssueTitle      string
 }
 
 // registerActiveRepoCheckoutTask binds checkout identity to the active task.
@@ -576,6 +581,8 @@ func (d *Daemon) repoCheckoutHandler() http.HandlerFunc {
 			Ref:                 checkoutRef,
 			AgentName:           req.AgentName,
 			TaskID:              req.TaskID,
+			IssueIdentifier:     activeTask.IssueIdentifier,
+			IssueTitle:          activeTask.IssueTitle,
 			CoAuthoredByEnabled: d.workspaceCoAuthoredByEnabled(req.WorkspaceID),
 			IsolatedGitMetadata: req.CheckoutMode == repoCheckoutModeIsolated,
 			Fresh:               req.Fresh,

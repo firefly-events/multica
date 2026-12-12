@@ -89,7 +89,7 @@ func (f *existingCheckoutFixture) advanceUpstream(t *testing.T) string {
 	return gitHead(t, f.source)
 }
 
-func taskBranchName(taskID string) string {
+func expectedTaskBranch(taskID string) string {
 	return "agent/agent/" + taskKey(taskID)
 }
 
@@ -258,8 +258,8 @@ func TestRepeatedCheckoutMovesCleanCheckoutToNewBranch(t *testing.T) {
 			if second.Kept != "" {
 				t.Fatalf("Kept = %q, want the clean checkout moved", second.Kept)
 			}
-			if second.BranchName != taskBranchName(secondTaskID) {
-				t.Fatalf("branch = %q, want %q", second.BranchName, taskBranchName(secondTaskID))
+			if second.BranchName != expectedTaskBranch(secondTaskID) {
+				t.Fatalf("branch = %q, want %q", second.BranchName, expectedTaskBranch(secondTaskID))
 			}
 			if got := gitHead(t, second.Path); got != upstream {
 				t.Fatalf("HEAD = %s, want the latest default branch %s", got, upstream)
@@ -300,8 +300,8 @@ func TestFreshCheckoutDiscardsLocalWork(t *testing.T) {
 			if fresh.Kept != "" {
 				t.Fatalf("Kept = %q, want --fresh to start over", fresh.Kept)
 			}
-			if fresh.BranchName != taskBranchName(secondTaskID) {
-				t.Fatalf("branch = %q, want %q", fresh.BranchName, taskBranchName(secondTaskID))
+			if fresh.BranchName != expectedTaskBranch(secondTaskID) {
+				t.Fatalf("branch = %q, want %q", fresh.BranchName, expectedTaskBranch(secondTaskID))
 			}
 			if got := gitHead(t, fresh.Path); got != upstream {
 				t.Fatalf("HEAD = %s, want the latest default branch %s", got, upstream)
@@ -399,7 +399,7 @@ func TestFreshMigrationCarriesUnpushedBranch(t *testing.T) {
 			if got := gitRefCommit(t, migrated.Path, "refs/heads/"+linked.BranchName); got != unpushed {
 				t.Fatalf("carried branch %s = %s, want its unpushed commit %s", linked.BranchName, got, unpushed)
 			}
-			if migrated.BranchName == linked.BranchName || !isTaskBranch(migrated.BranchName, taskBranchName(tc.taskID)) {
+			if migrated.BranchName == linked.BranchName || !isTaskBranch(migrated.BranchName, expectedTaskBranch(tc.taskID)) {
 				t.Fatalf("branch = %q, want a new branch for task %s beside the carried %s", migrated.BranchName, tc.taskID, linked.BranchName)
 			}
 			// Sorted by refname, as for-each-ref lists them.

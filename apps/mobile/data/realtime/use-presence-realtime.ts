@@ -8,7 +8,7 @@
  *   - agentTaskSnapshotOptions← task:queued / dispatch / completed / failed /
  *                               cancelled
  *
- * Deliberately NOT subscribed (cellular-data rule, apps/mobile/CLAUDE.md):
+ * Deliberately NOT subscribed (avoids cellular churn):
  *   - daemon:heartbeat — every 15s × in-online runtime; web also skips it
  *     (packages/core/realtime/use-realtime-sync.ts:147). An invalidate per
  *     heartbeat would refetch agents+runtimes+snapshot 4× a minute per
@@ -50,6 +50,8 @@ export function usePresenceRealtime() {
         ws.on("agent:created", invalidateAgents),
         ws.on("agent:archived", invalidateAgents),
         ws.on("agent:restored", invalidateAgents),
+        ws.on("agent:paused", invalidateAgents),
+        ws.on("agent:resumed", invalidateAgents),
 
         // Task lifecycle — drives the workload dimension of presence and the
         // reserved-for-P1 peek sheet. progress / message intentionally absent.

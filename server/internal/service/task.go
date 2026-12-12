@@ -1346,8 +1346,8 @@ func (s *TaskService) EnqueueTaskForIssueByActor(ctx context.Context, issue db.I
 //
 // An assignment within RunTriggerCoalesceWindow of a task the agent already
 // holds for the issue starts no second run (PANT-1442); see
-// coalesceAssignmentIntoRecentTask. A handoff note always gets its own run,
-// since only a fresh task can carry it.
+// coalesceAssignmentIntoRecentTask. A handoff note or a per-task model
+// (WithTaskModel) always gets its own run, since only a fresh task can carry it.
 func (s *TaskService) EnqueueTaskForIssueWithHandoff(ctx context.Context, issue db.Issue, handoffNote string, actorUserID pgtype.UUID) (db.AgentTaskQueue, error) {
 	return s.enqueueAssignment(ctx, issue, handoffNote, actorUserID, true)
 }
@@ -1361,7 +1361,7 @@ func (s *TaskService) EnqueueTaskForWorkflowStep(ctx context.Context, issue db.I
 }
 
 func (s *TaskService) enqueueAssignment(ctx context.Context, issue db.Issue, handoffNote string, actorUserID pgtype.UUID, coalesce bool) (db.AgentTaskQueue, error) {
-	if coalesce && handoffNote == "" {
+	if coalesce && handoffNote == "" && taskModelFromContext(ctx) == "" {
 		if task, ok := s.coalesceAssignmentIntoRecentTask(ctx, issue); ok {
 			return task, ErrAssignmentCoalesced
 		}
@@ -2703,10 +2703,15 @@ func (s *TaskService) sendDirectChatMessage(
 		}
 		out.Queued = queued
 
-		// Only plain human messages use the text-only supplement transport.
-		// Locking the turn serializes the binding with every terminal transition.
+		// Plain human messages use the text-only supplement transport, minus
+		// a member's explicit skill selection: the injection cannot invoke a
+		// skill, so that message needs its own turn. Attachments ride fine —
+		// the composer inlines each one's `/api/attachments/<id>/download`
+		// markdown into the content, so a steered turn reads the references
+		// like any channel-ingested message. Locking the turn serializes the
+		// binding with every terminal transition.
 		var task db.AgentTaskQueue
-		if steer && uploaderType == "member" && len(attachmentIDs) == 0 && !strings.Contains(content, "](slash://skill/") {
+		if steer && uploaderType == "member" && !strings.Contains(content, "](slash://skill/") {
 			task, err = qtx.LockRunningChatTaskForSupplement(ctx, session.ID)
 			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 				return fmt.Errorf("find running chat turn: %w", err)
@@ -8276,7 +8281,10 @@ func (s *TaskService) NotifyRuntimeCapacityChanged(runtimeID pgtype.UUID) {
 }
 
 // NotifyRuntimeMayHaveWork wakes a runtime's daemon after queued work was
-// moved onto it outside an enqueue, such as an agent runtime switch.
+// moved onto it outside an enqueue, such as an agent runtime switch or
+// resuming a paused agent (PANT-1973). Same bump-before-wakeup contract as an
+// enqueue: the runtime's cached empty verdict must not swallow the rows that
+// became claimable.
 func (s *TaskService) NotifyRuntimeMayHaveWork(runtimeID pgtype.UUID) {
 	s.notifyRuntimeMayHaveWork(runtimeID, "")
 }

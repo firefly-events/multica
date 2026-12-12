@@ -649,6 +649,7 @@
   },
   "timeline": {
     "loading": "読み込み中...",
+    "load_failed": "アクティビティを読み込めませんでした。",
     "jump_to_latest": "最新に移動",
     "new_comments_other": "新しいコメント {{count}} 件",
     "quiet_runs_other": "が {{count}} 回実行、コメントなし",
@@ -822,7 +823,7 @@
       "unpin_failed": "ピン留めを解除できませんでした"
     },
     "recipient_steer": "現在の実行に追加",
-    "recipient_steer_desc": "{{name}} は現在のステップの後に読み、元のタスクを続けます。テキストのみ。",
+    "recipient_steer_desc": "{{name}} は現在のステップの後に読み、元のタスクを続けます。",
     "recipient_after_run": "この実行の後に開始",
     "recipient_after_run_desc": "現在の実行は止めず、終了後に新しい実行で扱います。",
     "recipient_restart": "停止してやり直す",
@@ -833,7 +834,6 @@
     "recipient_state_starting": "起動中",
     "recipient_state_queued": "待機中",
     "recipient_count_other": "{{count}} 個のエージェントが受け取ります",
-    "steer_attachment_notice": "進行中の実行に追加できるのはテキストのみです。ファイルを含むメッセージは実行終了後に処理されます。",
     "restart_send": "停止して送信",
     "restart_failed": "現在の実行を停止できませんでした。メッセージは送信されていません。",
     "reply_action": "返信",
@@ -857,7 +857,10 @@
       "find_action": "コメント内を検索",
       "locate_action": "コメントへ移動",
       "close_action": "閉じる"
-    }
+    },
+    "sending": "送信中...",
+    "retry_send": "再試行",
+    "discard_failed": "破棄"
   },
   "reply": {
     "recipients_changed": "返信先が変更されました。送信先を確認してから、もう一度送信してください。",
@@ -2132,5 +2135,15 @@
     "marker_notify": "すべて終了すると {{name}} に通知されます。",
     "marker_unavailable": "{{name}} は現在実行できないため、すべて終了しても自動では開始しません。",
     "marker_unassigned": "担当者がいないため、すべて終了しても自動では開始しません。"
+  },
+  "undo": {
+    "action": "元に戻す",
+    "failed": "変更を元に戻せませんでした",
+    "status_updated": "ステータスを更新しました",
+    "assignee_updated": "担当者を更新しました",
+    "priority_updated": "優先度を更新しました",
+    "project_updated": "プロジェクトを更新しました",
+    "issue_moved": "イシューを移動しました",
+    "issue_updated": "イシューを更新しました"
   }
 }
