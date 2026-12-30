@@ -86,6 +86,10 @@ type ExecOptions struct {
 	// HandshakeTimeout; when both are zero Codex uses separate built-in defaults.
 	ThreadHandshakeTimeout time.Duration
 	ResumeSessionID        string // if non-empty, resume a previous agent session
+	// ForkSession resumes ResumeSessionID into a new session id instead of
+	// appending to it, leaving the original transcript unmodified (Claude Code
+	// --fork-session; other runtimes ignore it). Used by rescue reruns.
+	ForkSession bool
 	// RelocatePiSessionCwd retargets a managed native Pi transcript to the
 	// prepared local worktree before resuming. Other runtimes ignore it.
 	RelocatePiSessionCwd bool

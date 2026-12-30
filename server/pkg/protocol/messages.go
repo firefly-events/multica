@@ -84,6 +84,11 @@ const (
 	// the server leave out the workflow brief's lines that override those
 	// rules; an older daemon still states them, so it keeps getting them.
 	DaemonCapabilityWorkflowStatusRulesV1 = "workflow-status-rules-v1"
+	// DaemonCapabilityRescueRerunV1 advertises that the daemon honors a
+	// claim's rescue_mode: it resumes the source session with --fork-session
+	// and fails instead of starting fresh. The server fails rescue reruns
+	// claimed by daemons without it.
+	DaemonCapabilityRescueRerunV1 = "rescue-rerun-v1"
 	// DaemonCapabilityWorkflowStatusMapV1 advertises that the daemon's
 	// runtime brief states the status-map rules for an issue whose claim
 	// carries a status-map workflow brief (MUL-9913). Without it the server

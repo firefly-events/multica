@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -191,7 +192,7 @@ func (h *Handler) RerunIssue(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	r = r.WithContext(service.WithTaskModel(r.Context(), model))
-	h.rerunIssue(w, r, issue, sourceTaskID, false)
+	h.rerunIssue(w, r, issue, sourceTaskID, service.RerunMode{})
 }
 
 // RerunTaskByUser repeats an issue-linked run without requiring its issue ID.
@@ -229,6 +230,12 @@ func (h *Handler) RerunTaskByUser(w http.ResponseWriter, r *http.Request) {
 	}
 	var req struct {
 		Fresh bool `json:"fresh"`
+		// Rescue (PANT-1232) resumes the source run's agent session with a
+		// forked transcript from a fresh working directory and fails the run
+		// instead of starting fresh when that session cannot be resumed.
+		Rescue bool `json:"rescue"`
+		// RescueBranch is the branch the interrupted run pushed, if any.
+		RescueBranch string `json:"rescue_branch"`
 	}
 	if r.ContentLength != 0 {
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil && err != io.EOF {
@@ -236,10 +243,18 @@ func (h *Handler) RerunTaskByUser(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	h.rerunIssue(w, r, issue, source.ID, req.Fresh)
+	if req.Rescue && req.Fresh {
+		writeError(w, http.StatusBadRequest, "rescue and fresh are mutually exclusive")
+		return
+	}
+	if !req.Rescue && strings.TrimSpace(req.RescueBranch) != "" {
+		writeError(w, http.StatusBadRequest, "rescue_branch requires rescue")
+		return
+	}
+	h.rerunIssue(w, r, issue, source.ID, service.RerunMode{Fresh: req.Fresh, Rescue: req.Rescue, RescueBranch: req.RescueBranch})
 }
 
-func (h *Handler) rerunIssue(w http.ResponseWriter, r *http.Request, issue db.Issue, sourceTaskID pgtype.UUID, fresh bool) {
+func (h *Handler) rerunIssue(w http.ResponseWriter, r *http.Request, issue db.Issue, sourceTaskID pgtype.UUID, mode service.RerunMode) {
 	// A manual rerun is a direct human action: attribute the new run to the
 	// rerunning member (MUL-4302 §5). Resolve the actor the same way assign/promote
 	// does; an agent A2A actor is not a human and threads an invalid actor.
@@ -260,7 +275,15 @@ func (h *Handler) rerunIssue(w http.ResponseWriter, r *http.Request, issue db.Is
 		return h.canInvokeAgent(r.Context(), agent, actorType, actorID, originatorUserID, workspaceID)
 	}
 
-	task, err := h.TaskService.RerunIssue(r.Context(), issue.ID, sourceTaskID, pgtype.UUID{}, actorUserID, fresh, canInvoke)
+	var (
+		task *db.AgentTaskQueue
+		err  error
+	)
+	if mode.Rescue {
+		task, err = h.TaskService.RescueRerunIssue(r.Context(), issue.ID, sourceTaskID, actorUserID, mode.RescueBranch, canInvoke)
+	} else {
+		task, err = h.TaskService.RerunIssue(r.Context(), issue.ID, sourceTaskID, pgtype.UUID{}, actorUserID, mode.Fresh, canInvoke)
+	}
 	if errors.Is(err, service.ErrRerunInvokeNotAllowed) {
 		h.writeDispatchBlocked(w, http.StatusForbidden, ReasonInvocationNotAllowed)
 		return

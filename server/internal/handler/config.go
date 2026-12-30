@@ -120,6 +120,11 @@ type AppConfig struct {
 	// would write — so clients must fail closed when this is absent.
 	IssueBatchOpsSupported bool `json:"issue_batch_ops_supported"`
 
+	// TaskRescueRerunSupported tells clients that POST /api/tasks/{id}/rerun
+	// honors `rescue`. Older handlers ignore the field and enqueue an ordinary
+	// rerun, so clients must fail closed when this is absent.
+	TaskRescueRerunSupported bool `json:"task_rescue_rerun_supported"`
+
 	// ServerVersion is the running API build version, so self-hosted
 	// operators can confirm what's deployed and include it in bug reports.
 	// Only emitted on self-hosted deployments — omitted on the managed cloud,
@@ -137,6 +142,7 @@ func (h *Handler) GetConfig(w http.ResponseWriter, r *http.Request) {
 		// A property of this build, not of the deployment: if this code is
 		// running, the save gate is running with it.
 		LocalWorktreeSupported:             true,
+		TaskRescueRerunSupported:           true,
 		AgentConversationStartersSupported: true,
 		WebhookPayloadConditionsSupported:  true,
 		IssueCreatePropertiesSupported:     true,
