@@ -74,8 +74,19 @@ UPDATE autopilot SET
     assignee_id = COALESCE(sqlc.narg('assignee_id')::uuid, assignee_id),
     status = COALESCE(sqlc.narg('status'), status),
     pause_reason = CASE
+      WHEN sqlc.narg('status')::text = 'paused' THEN sqlc.narg('pause_reason')
       WHEN sqlc.narg('status')::text IS NOT NULL THEN NULL
       ELSE pause_reason
+    END,
+    paused_by = CASE
+      WHEN sqlc.narg('status')::text = 'paused' THEN sqlc.narg('paused_by')::uuid
+      WHEN sqlc.narg('status')::text IS NOT NULL THEN NULL
+      ELSE paused_by
+    END,
+    paused_at = CASE
+      WHEN sqlc.narg('status')::text = 'paused' THEN COALESCE(sqlc.narg('paused_at')::timestamptz, now())
+      WHEN sqlc.narg('status')::text IS NOT NULL THEN NULL
+      ELSE paused_at
     END,
     execution_mode = COALESCE(sqlc.narg('execution_mode'), execution_mode),
     issue_title_template = sqlc.narg('issue_title_template'),
@@ -86,7 +97,7 @@ RETURNING *;
 
 -- name: ArchiveAutopilot :exec
 UPDATE autopilot
-SET status = 'archived', pause_reason = NULL, updated_at = now()
+SET status = 'archived', pause_reason = NULL, paused_by = NULL, paused_at = NULL, updated_at = now()
 WHERE id = $1;
 
 -- name: PauseAutopilotsByUnboundAgents :many
@@ -97,6 +108,8 @@ WHERE id = $1;
 UPDATE autopilot a
 SET status = 'paused',
     pause_reason = 'agent_runtime_required',
+    paused_by = NULL,
+    paused_at = now(),
     updated_at = now()
 WHERE a.status = 'active'
   AND (
@@ -120,6 +133,8 @@ RETURNING a.*;
 UPDATE autopilot
 SET status = 'paused',
     pause_reason = 'agent_runtime_required',
+    paused_by = NULL,
+    paused_at = now(),
     updated_at = now()
 WHERE status = 'active'
   AND assignee_type = 'squad'
@@ -133,6 +148,8 @@ RETURNING *;
 UPDATE autopilot
 SET status = 'paused',
     pause_reason = 'project_archived',
+    paused_by = NULL,
+    paused_at = now(),
     updated_at = now()
 WHERE status = 'active'
   AND workspace_id = @workspace_id
@@ -147,6 +164,8 @@ RETURNING *;
 UPDATE autopilot
 SET status = 'paused',
     pause_reason = 'member_removed',
+    paused_by = NULL,
+    paused_at = now(),
     updated_at = now()
 WHERE workspace_id = @workspace_id
   AND created_by_type = 'member'
@@ -768,7 +787,7 @@ ORDER BY s.failed DESC, a.id ASC;
 -- raced first), letting the caller treat that as a benign no-op rather than
 -- an error.
 UPDATE autopilot
-SET status = 'paused', pause_reason = NULL, updated_at = now()
+SET status = 'paused', pause_reason = NULL, paused_by = NULL, paused_at = now(), updated_at = now()
 WHERE id = $1 AND status = 'active'
 RETURNING *;
 

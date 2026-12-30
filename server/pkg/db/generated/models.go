@@ -359,6 +359,8 @@ type Autopilot struct {
 	AssigneeType       string             `json:"assignee_type"`
 	ProjectID          pgtype.UUID        `json:"project_id"`
 	PauseReason        pgtype.Text        `json:"pause_reason"`
+	PausedAt           pgtype.Timestamptz `json:"paused_at"`
+	PausedBy           pgtype.UUID        `json:"paused_by"`
 }
 
 type AutopilotCollaborator struct {
