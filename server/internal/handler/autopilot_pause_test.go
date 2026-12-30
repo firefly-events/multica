@@ -1,7 +1,6 @@
 package handler
 
 import (
-	"bytes"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -47,13 +46,13 @@ func TestUpdateAutopilotPauseRequiresReason(t *testing.T) {
 	agentID := createHandlerTestAgent(t, "autopilot-pause-agent", nil)
 
 	// Create an active autopilot.
-	createBody, _ := json.Marshal(map[string]any{
+	createBody := map[string]any{
 		"title":          "pause-test-autopilot",
 		"assignee_type":  "agent",
 		"assignee_id":    agentID,
 		"execution_mode": "run_only",
-	})
-	createReq := newRequest(http.MethodPost, "/api/autopilots", bytes.NewReader(createBody))
+	}
+	createReq := newRequest(http.MethodPost, "/api/autopilots", createBody)
 	createW := httptest.NewRecorder()
 	testHandler.CreateAutopilot(createW, createReq)
 	if createW.Code != http.StatusCreated {
@@ -66,8 +65,7 @@ func TestUpdateAutopilotPauseRequiresReason(t *testing.T) {
 
 	patch := func(payload map[string]any) *httptest.ResponseRecorder {
 		t.Helper()
-		b, _ := json.Marshal(payload)
-		req := newRequest(http.MethodPatch, "/api/autopilots/"+created.ID, bytes.NewReader(b))
+		req := newRequest(http.MethodPatch, "/api/autopilots/"+created.ID, payload)
 		req = withURLParam(req, "id", created.ID)
 		w := httptest.NewRecorder()
 		testHandler.UpdateAutopilot(w, req)
