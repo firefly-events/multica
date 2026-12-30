@@ -503,6 +503,11 @@
     "pause": "暫停",
     "resume": "恢復",
     "delete": "刪除",
+    "pause_dialog": {
+      "description": "暫停自動化時必須填寫原因。",
+      "label": "暫停原因",
+      "placeholder": "為什麼要暫停此自動化？"
+    },
     "delete_dialog": {
       "title": "刪除自動化？",
       "description_other": "將永久刪除 {{count}} 個自動化及其執行歷史。",

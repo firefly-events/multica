@@ -165,13 +165,13 @@ export function PauseAutopilotsDialog({
           <DialogHeader>
             <DialogTitle>{t(($) => $.actions.pause)}</DialogTitle>
             <DialogDescription>
-              A reason is required when pausing an autopilot.
+              {t(($) => $.actions.pause_dialog.description)}
             </DialogDescription>
           </DialogHeader>
           <div className="py-3">
             <Input
-              aria-label="Pause reason"
-              placeholder="Why is this autopilot being paused?"
+              aria-label={t(($) => $.actions.pause_dialog.label)}
+              placeholder={t(($) => $.actions.pause_dialog.placeholder)}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               autoFocus

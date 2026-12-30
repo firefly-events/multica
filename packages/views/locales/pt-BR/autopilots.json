@@ -504,6 +504,11 @@
     "pause": "Pausar",
     "resume": "Retomar",
     "delete": "Excluir",
+    "pause_dialog": {
+      "description": "Informe um motivo para pausar a automação.",
+      "label": "Motivo da pausa",
+      "placeholder": "Por que você está pausando esta automação?"
+    },
     "delete_dialog": {
       "title": "Excluir automação?",
       "description_one": "Isso excluirá permanentemente \"{{name}}\" e seu histórico de execuções.",

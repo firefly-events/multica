@@ -504,6 +504,11 @@
     "pause": "Pausar",
     "resume": "Reanudar",
     "delete": "Eliminar",
+    "pause_dialog": {
+      "description": "Para pausar una automatización, indica el motivo.",
+      "label": "Motivo de la pausa",
+      "placeholder": "¿Por qué quieres pausar esta automatización?"
+    },
     "delete_dialog": {
       "title": "¿Eliminar automatización?",
       "description_one": "Esto eliminará permanentemente \"{{name}}\" y su historial de ejecuciones.",

@@ -503,6 +503,11 @@
     "pause": "一時停止",
     "resume": "再開",
     "delete": "削除",
+    "pause_dialog": {
+      "description": "自動化を一時停止するには理由が必要です。",
+      "label": "一時停止の理由",
+      "placeholder": "この自動化を一時停止する理由を入力してください"
+    },
     "delete_dialog": {
       "title": "自動化を削除しますか？",
       "description_other": "{{count}} 件の自動化とその実行履歴を完全に削除します。",
