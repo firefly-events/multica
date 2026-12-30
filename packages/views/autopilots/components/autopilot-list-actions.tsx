@@ -135,7 +135,6 @@ export function PauseAutopilotsDialog({
   onConfirm: (reason: string) => Promise<void> | void;
 }) {
   const { t } = useT("autopilots");
-  const { t: tCommon } = useT("common");
   const [reason, setReason] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
@@ -185,7 +184,7 @@ export function PauseAutopilotsDialog({
               onClick={() => handleOpenChange(false)}
               disabled={submitting}
             >
-              {tCommon(($) => $.actions.cancel)}
+              {t(($) => $.actions.delete_dialog.cancel)}
             </Button>
             <Button type="submit" disabled={!trimmed || submitting}>
               {submitting && <Loader2 className="mr-1.5 size-3.5 animate-spin" />}
