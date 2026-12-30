@@ -16,6 +16,7 @@ import {
 } from "@multica/core/autopilots";
 import { useWorkspacePaths } from "@multica/core/paths";
 import { Button } from "@multica/ui/components/ui/button";
+import { Input } from "@multica/ui/components/ui/input";
 import {
   Dialog,
   DialogContent,
@@ -122,15 +123,98 @@ export function DeleteAutopilotsDialog({
   );
 }
 
+// Pause dialog — requires a non-empty reason before pausing.
+
+export function PauseAutopilotsDialog({
+  open,
+  onOpenChange,
+  onConfirm,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onConfirm: (reason: string) => Promise<void> | void;
+}) {
+  const { t } = useT("autopilots");
+  const { t: tCommon } = useT("common");
+  const [reason, setReason] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  const trimmed = reason.trim();
+
+  const handleOpenChange = (next: boolean) => {
+    if (!next) setReason("");
+    onOpenChange(next);
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!trimmed || submitting) return;
+    setSubmitting(true);
+    try {
+      await onConfirm(trimmed);
+      setReason("");
+      onOpenChange(false);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={handleOpenChange}>
+      <DialogContent>
+        <form onSubmit={handleSubmit}>
+          <DialogHeader>
+            <DialogTitle>{t(($) => $.actions.pause)}</DialogTitle>
+            <DialogDescription>
+              A reason is required when pausing an autopilot.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-3">
+            <Input
+              aria-label="Pause reason"
+              placeholder="Why is this autopilot being paused?"
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              autoFocus
+            />
+          </div>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => handleOpenChange(false)}
+              disabled={submitting}
+            >
+              {tCommon(($) => $.actions.cancel)}
+            </Button>
+            <Button type="submit" disabled={!trimmed || submitting}>
+              {submitting && <Loader2 className="mr-1.5 size-3.5 animate-spin" />}
+              {t(($) => $.actions.pause)}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 // Status helpers shared by kebab and batch toolbar.
 
 function useSetStatus() {
   const updateAutopilot = useUpdateAutopilot();
-  return async (rows: Autopilot[], status: "active" | "paused") => {
+  return async (
+    rows: Autopilot[],
+    status: "active" | "paused",
+    pauseReason?: string,
+  ) => {
     try {
       for (const row of rows) {
         if (row.status === status) continue;
-        await updateAutopilot.mutateAsync({ id: row.id, status });
+        await updateAutopilot.mutateAsync(
+          status === "paused"
+            ? { id: row.id, status, pause_reason: pauseReason }
+            : { id: row.id, status },
+        );
       }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : String(err));
@@ -146,6 +230,7 @@ export function AutopilotRowActions({ row }: { row: Autopilot }) {
   const wsPaths = useWorkspacePaths();
   const intentNavigate = useIntentNavigate();
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [pauseOpen, setPauseOpen] = useState(false);
   const setStatus = useSetStatus();
 
   // Apart from the navigation entry the kebab only holds write actions
@@ -172,7 +257,7 @@ export function AutopilotRowActions({ row }: { row: Autopilot }) {
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         {row.status === "active" && (
-          <DropdownMenuItem onClick={() => setStatus([row], "paused")}>
+          <DropdownMenuItem onClick={() => setPauseOpen(true)}>
             <Pause className="size-3.5" />
             {t(($) => $.actions.pause)}
           </DropdownMenuItem>
@@ -192,6 +277,11 @@ export function AutopilotRowActions({ row }: { row: Autopilot }) {
           {t(($) => $.actions.delete)}
         </DropdownMenuItem>
       </CollectionRowMenu>
+      <PauseAutopilotsDialog
+        open={pauseOpen}
+        onOpenChange={setPauseOpen}
+        onConfirm={(reason) => setStatus([row], "paused", reason)}
+      />
       <DeleteAutopilotsDialog
         rows={[row]}
         open={deleteOpen}
@@ -212,6 +302,7 @@ export function AutopilotBatchToolbar({
 }) {
   const { t } = useT("autopilots");
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [pauseOpen, setPauseOpen] = useState(false);
   const setStatus = useSetStatus();
 
   const anyActive = rows.some((r) => r.status === "active");
@@ -224,7 +315,7 @@ export function AutopilotBatchToolbar({
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => setStatus(rows, "paused")}
+            onClick={() => setPauseOpen(true)}
           >
             <Pause className="mr-1 size-3.5" />
             {t(($) => $.actions.pause)}
@@ -251,6 +342,11 @@ export function AutopilotBatchToolbar({
         </Button>
       </CollectionBatchBar>
 
+      <PauseAutopilotsDialog
+        open={pauseOpen}
+        onOpenChange={setPauseOpen}
+        onConfirm={(reason) => setStatus(rows, "paused", reason)}
+      />
       <DeleteAutopilotsDialog
         rows={rows}
         open={deleteOpen}
