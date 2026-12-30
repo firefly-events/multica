@@ -1836,8 +1836,6 @@ func (q *Queries) PauseAutopilotsByArchivedProject(ctx context.Context, arg Paus
 			&i.PauseReason,
 			&i.PausedAt,
 			&i.PausedBy,
-		&i.PausedAt,
-		&i.PausedBy,
 		); err != nil {
 			return nil, err
 		}
@@ -1900,8 +1898,6 @@ func (q *Queries) PauseAutopilotsByCreator(ctx context.Context, arg PauseAutopil
 			&i.PauseReason,
 			&i.PausedAt,
 			&i.PausedBy,
-		&i.PausedAt,
-		&i.PausedBy,
 		); err != nil {
 			return nil, err
 		}
@@ -1968,8 +1964,6 @@ func (q *Queries) PauseAutopilotsByUnboundAgents(ctx context.Context, agentIds [
 			&i.PauseReason,
 			&i.PausedAt,
 			&i.PausedBy,
-		&i.PausedAt,
-		&i.PausedBy,
 		); err != nil {
 			return nil, err
 		}
@@ -2025,8 +2019,6 @@ func (q *Queries) PauseAutopilotsByUnrunnableSquad(ctx context.Context, squadID 
 			&i.PauseReason,
 			&i.PausedAt,
 			&i.PausedBy,
-		&i.PausedAt,
-		&i.PausedBy,
 		); err != nil {
 			return nil, err
 		}
