@@ -38,6 +38,7 @@ func newAutopilotUpdateTestCmd() *cobra.Command {
 	cmd.Flags().String("squad-id", "", "")
 	cmd.Flags().String("project", "", "")
 	cmd.Flags().String("status", "", "")
+	cmd.Flags().String("pause-reason", "", "")
 	cmd.Flags().String("mode", "", "")
 	cmd.Flags().String("issue-title-template", "", "")
 	cmd.Flags().StringArray("subscriber", nil, "")
@@ -1523,6 +1524,7 @@ func TestRunAutopilotUpdateWithoutAssigneeFlagsKeepsAssignee(t *testing.T) {
 
 	cmd := newAutopilotUpdateTestCmd()
 	_ = cmd.Flags().Set("status", "paused")
+	_ = cmd.Flags().Set("pause-reason", "maintenance")
 	if err := runAutopilotUpdate(cmd, []string{autopilotID}); err != nil {
 		t.Fatalf("runAutopilotUpdate: %v", err)
 	}

@@ -504,6 +504,11 @@
     "pause": "Pause",
     "resume": "Resume",
     "delete": "Delete",
+    "pause_dialog": {
+      "description": "A reason is required to pause an autopilot.",
+      "label": "Pause reason",
+      "placeholder": "Why are you pausing this autopilot?"
+    },
     "delete_dialog": {
       "title": "Delete autopilot?",
       "description_one": "This will permanently delete \"{{name}}\" and its run history.",

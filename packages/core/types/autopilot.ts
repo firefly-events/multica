@@ -32,9 +32,10 @@ export interface Autopilot {
   assignee_type: AutopilotAssigneeType;
   assignee_id: string;
   status: AutopilotStatus;
-  // Additive machine-readable explanation for a system pause. Null for manual
-  // pauses and older servers.
+  // Additive machine-readable or human explanation for a pause.
   pause_reason?: string | null;
+  paused_by?: string | null;
+  paused_at?: string | null;
   execution_mode: AutopilotExecutionMode;
   issue_title_template: string | null;
   created_by_type: string;
@@ -190,6 +191,7 @@ export interface UpdateAutopilotRequest {
   assignee_type?: AutopilotAssigneeType;
   assignee_id?: string;
   status?: AutopilotStatus;
+  pause_reason?: string | null;
   execution_mode?: AutopilotExecutionMode;
   issue_title_template?: string | null;
   // When present, fully replaces the autopilot's subscriber template;

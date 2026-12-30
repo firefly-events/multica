@@ -205,12 +205,30 @@ describe("AutopilotDetailPage", () => {
     expect(screen.queryByRole("menuitem", { name: "Edit" })).toBeNull();
   });
 
-  it("pauses from the panel's status switch", async () => {
+  it("pauses from the panel's status switch only with a non-empty reason", async () => {
     const user = userEvent.setup();
     mount();
 
     await user.click(await screen.findByRole("switch", { name: "Pause autopilot" }));
-    expect(update).toHaveBeenCalledWith({ id: "ap-1", status: "paused" }, expect.anything());
+    expect(update).not.toHaveBeenCalled();
+
+    const dialog = await screen.findByRole("dialog");
+    const confirmButton = within(dialog).getByRole("button", { name: "Pause" });
+    expect(confirmButton).toBeDisabled();
+
+    const reasonInput = within(dialog).getByLabelText("Pause reason");
+    await user.type(reasonInput, "   ");
+    expect(confirmButton).toBeDisabled();
+
+    await user.clear(reasonInput);
+    await user.type(reasonInput, "deploying intake");
+    expect(confirmButton).toBeEnabled();
+
+    await user.click(confirmButton);
+    expect(update).toHaveBeenCalledWith(
+      { id: "ap-1", status: "paused", pause_reason: "deploying intake" },
+      expect.anything(),
+    );
   });
 
   it("lays out prompt, triggers and run history as sections", async () => {

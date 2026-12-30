@@ -503,6 +503,11 @@
     "pause": "暂停",
     "resume": "恢复",
     "delete": "删除",
+    "pause_dialog": {
+      "description": "暂停自动化时必须填写原因。",
+      "label": "暂停原因",
+      "placeholder": "为什么要暂停此自动化？"
+    },
     "delete_dialog": {
       "title": "删除自动化？",
       "description_other": "将永久删除 {{count}} 个自动化及其运行历史。",

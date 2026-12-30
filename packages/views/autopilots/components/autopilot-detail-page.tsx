@@ -17,6 +17,7 @@ import {
   useRotateAutopilotTriggerWebhookToken,
 } from "@multica/core/autopilots/mutations";
 import { buildAutopilotWebhookUrl } from "@multica/core/autopilots";
+import { PauseAutopilotsDialog } from "./autopilot-list-actions";
 import { api } from "@multica/core/api";
 import { useWorkspaceId } from "@multica/core/hooks";
 import { useIssueRouteRef } from "@multica/core/issues/canonical-id";
@@ -877,6 +878,7 @@ function AutopilotProperties({ autopilot, canWrite }: { autopilot: Autopilot; ca
   const wsPaths = useWorkspacePaths();
   const { getActorName } = useActorName();
   const updateAutopilot = useUpdateAutopilot();
+  const [pauseOpen, setPauseOpen] = useState(false);
   const projectId = autopilot.project_id ?? null;
   const { data: project, isLoading: projectLoading } = useQuery({
     ...projectDetailOptions(wsId, projectId ?? ""),
@@ -924,7 +926,13 @@ function AutopilotProperties({ autopilot, canWrite }: { autopilot: Autopilot; ca
         <Switch
           size="sm"
           checked={autopilot.status === "active"}
-          onCheckedChange={(checked) => update({ status: checked ? "active" : "paused" })}
+          onCheckedChange={(checked) => {
+            if (checked) {
+              update({ status: "active" });
+            } else {
+              setPauseOpen(true);
+            }
+          }}
           disabled={!canWrite || autopilot.status === "archived"}
           aria-label={
             autopilot.status === "active"
@@ -934,6 +942,11 @@ function AutopilotProperties({ autopilot, canWrite }: { autopilot: Autopilot; ca
         />
         <span className="truncate">{t(($) => $.status[autopilot.status])}</span>
       </ObjectProperty>
+      <PauseAutopilotsDialog
+        open={pauseOpen}
+        onOpenChange={setPauseOpen}
+        onConfirm={(reason) => update({ status: "paused", pause_reason: reason })}
+      />
       <ObjectProperty label={t(($) => $.detail.field_agent)}>
         {canWrite ? (
           <AgentPicker

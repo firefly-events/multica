@@ -156,6 +156,7 @@ func init() {
 	autopilotUpdateCmd.Flags().String("squad-id", "", "New assignee squad ID (canonical UUID)")
 	autopilotUpdateCmd.Flags().String("project", "", "New project ID (use empty string to clear)")
 	autopilotUpdateCmd.Flags().String("status", "", "New status (active, paused)")
+	autopilotUpdateCmd.Flags().String("pause-reason", "", "Reason for pausing (required when --status paused)")
 	autopilotUpdateCmd.Flags().String("mode", "", "New execution mode (create_issue or run_only)")
 	autopilotUpdateCmd.Flags().String("issue-title-template", "", "New issue title template. Only {{date}} (UTC, YYYY-MM-DD) is interpolated; any other {{...}} token is rejected.")
 	autopilotUpdateCmd.Flags().StringArray("subscriber", nil, "Replace subscribers with this member (name or user ID; repeatable)")
@@ -524,7 +525,17 @@ func runAutopilotUpdate(cmd *cobra.Command, args []string) error {
 	}
 	if cmd.Flags().Changed("status") {
 		v, _ := cmd.Flags().GetString("status")
+		if v == "paused" {
+			reason, _ := cmd.Flags().GetString("pause-reason")
+			if strings.TrimSpace(reason) == "" {
+				return fmt.Errorf("--pause-reason is required when pausing an autopilot")
+			}
+			body["pause_reason"] = strings.TrimSpace(reason)
+		}
 		body["status"] = v
+	} else if cmd.Flags().Changed("pause-reason") {
+		v, _ := cmd.Flags().GetString("pause-reason")
+		body["pause_reason"] = strings.TrimSpace(v)
 	}
 	if cmd.Flags().Changed("mode") {
 		v, _ := cmd.Flags().GetString("mode")

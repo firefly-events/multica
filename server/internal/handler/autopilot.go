@@ -54,6 +54,8 @@ type AutopilotResponse struct {
 	AssigneeID         string  `json:"assignee_id"`
 	Status             string  `json:"status"`
 	PauseReason        *string `json:"pause_reason"`
+	PausedBy           *string `json:"paused_by"`
+	PausedAt           *string `json:"paused_at"`
 	ExecutionMode      string  `json:"execution_mode"`
 	IssueTitleTemplate *string `json:"issue_title_template"`
 	CreatedByType      string  `json:"created_by_type"`
@@ -217,6 +219,8 @@ func autopilotToResponse(a db.Autopilot, subscribers []db.AutopilotSubscriber) A
 		AssigneeID:         uuidToString(a.AssigneeID),
 		Status:             a.Status,
 		PauseReason:        textToPtr(a.PauseReason),
+		PausedBy:           uuidToPtr(a.PausedBy),
+		PausedAt:           timestampToPtr(a.PausedAt),
 		ExecutionMode:      a.ExecutionMode,
 		IssueTitleTemplate: textToPtr(a.IssueTitleTemplate),
 		CreatedByType:      a.CreatedByType,
@@ -385,6 +389,7 @@ type UpdateAutopilotRequest struct {
 	AssigneeType       *string `json:"assignee_type"`
 	AssigneeID         *string `json:"assignee_id"`
 	Status             *string `json:"status"`
+	PauseReason        *string `json:"pause_reason"`
 	ExecutionMode      *string `json:"execution_mode"`
 	IssueTitleTemplate *string `json:"issue_title_template"`
 	// Wholesale replacement when present; omit to leave subscribers untouched.
@@ -1120,6 +1125,15 @@ func (h *Handler) UpdateAutopilot(w http.ResponseWriter, r *http.Request) {
 		if s := *req.Status; s != "active" && s != "paused" && s != "archived" {
 			writeError(w, http.StatusBadRequest, "status must be active, paused or archived")
 			return
+		}
+		if *req.Status == "paused" {
+			if req.PauseReason == nil || strings.TrimSpace(*req.PauseReason) == "" {
+				writeError(w, http.StatusBadRequest, "pause_reason is required when pausing an autopilot")
+				return
+			}
+			params.PauseReason = pgtype.Text{String: strings.TrimSpace(*req.PauseReason), Valid: true}
+			params.PausedBy = actor.UserID
+			params.PausedAt = pgtype.Timestamptz{Time: time.Now().UTC(), Valid: true}
 		}
 		params.Status = pgtype.Text{String: *req.Status, Valid: true}
 	}

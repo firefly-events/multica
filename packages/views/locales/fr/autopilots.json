@@ -504,6 +504,11 @@
     "pause": "Mettre en pause",
     "resume": "Reprendre",
     "delete": "Supprimer",
+    "pause_dialog": {
+      "description": "Indiquez un motif pour mettre une automatisation en pause.",
+      "label": "Motif de la pause",
+      "placeholder": "Pourquoi mettez-vous cette automatisation en pause ?"
+    },
     "delete_dialog": {
       "title": "Supprimer l'automatisation ?",
       "description_one": "« {{name}} » et son historique d'exécutions seront définitivement supprimés.",
