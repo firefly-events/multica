@@ -135,7 +135,7 @@ func autopilotWriteEndpoints() []autopilotWriteEndpoint {
 			handler:      testHandler.UpdateAutopilot,
 			send: func(fx actingFixture, c actingCaller) *http.Request {
 				return withURLParams(c.request("PATCH", "/api/autopilots/"+fx.autopilotID+ws,
-					map[string]any{"status": "paused"}), "id", fx.autopilotID)
+					map[string]any{"status": "paused", "pause_reason": "maintenance"}), "id", fx.autopilotID)
 			},
 		},
 		{
@@ -359,7 +359,13 @@ func TestCreateAutopilot_StampsTheOrderingHuman(t *testing.T) {
 	}
 	testutil.Call(t, testHandler.UpdateAutopilot, withURLParams(
 		editCaller.request("PATCH", "/api/autopilots/"+ap.ID+"?workspace_id="+testWorkspaceID,
-			map[string]any{"status": "paused"}), "id", ap.ID)).Want(http.StatusOK)
+			map[string]any{"status": "paused", "pause_reason": "maintenance"}), "id", ap.ID)).Want(http.StatusOK)
+
+	var pausedBy string
+	dbfx.QueryRow(t, `SELECT paused_by FROM autopilot WHERE id = $1`, ap.ID).Scan(&pausedBy)
+	if pausedBy != orderingHuman {
+		t.Errorf("paused_by = %s, want the ordering human %s", pausedBy, orderingHuman)
+	}
 }
 
 // TestCreateAutopilot_NoOrderingHumanRefused: an autopilot created with nobody
