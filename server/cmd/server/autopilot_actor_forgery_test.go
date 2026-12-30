@@ -110,7 +110,7 @@ func TestAutopilotWritesIgnoreForgedAgentIdentity(t *testing.T) {
 		}
 
 		writeResp := do(t, "PATCH", "/api/autopilots/"+autopilotID+"?workspace_id="+testWorkspaceID,
-			map[string]any{"status": "paused"}, forged)
+			map[string]any{"status": "paused", "pause_reason": "maintenance"}, forged)
 		defer writeResp.Body.Close()
 		if writeResp.StatusCode != http.StatusForbidden {
 			t.Fatalf("update status = %d, want 403 — a member must not write through a borrowed agent identity", writeResp.StatusCode)
@@ -122,7 +122,7 @@ func TestAutopilotWritesIgnoreForgedAgentIdentity(t *testing.T) {
 		// grant here, so admission can only come from the task's originator.
 		token := mintAgentTaskToken(t, agentID, taskID, outsider)
 		resp := do(t, "PATCH", "/api/autopilots/"+autopilotID+"?workspace_id="+testWorkspaceID,
-			map[string]any{"status": "paused"}, func(req *http.Request) {
+			map[string]any{"status": "paused", "pause_reason": "maintenance"}, func(req *http.Request) {
 				req.Header.Set("Authorization", "Bearer "+token)
 			})
 		defer resp.Body.Close()
